@@ -10,7 +10,7 @@ The proxy allows only the TAU state, knowledge, events, jobs, system status and 
 
 ## Data and privacy
 
-TAU Remote stores no independent chat history, memory, or knowledge database. It forwards authorized requests to the configured TRC-AI backend. Reward-knowledge deletion requires a confirmation and audit reason; TRC-AI remains responsible for deletion and restore tombstones.
+TAU Remote stores no independent chat history, memory, or knowledge database. It forwards authorized requests to the configured TRC-AI backend. Reward-knowledge deletion requires a 3-second press-and-hold for each entry, stops on release, and records an audit reason; TRC-AI remains responsible for deletion and restore tombstones.
 
 Use an authenticated Home Assistant ingress session. If Home Assistant is accessed remotely, use its normal HTTPS configuration. Do not publish the TRC-AI API over plain HTTP to the public Internet.
 

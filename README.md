@@ -22,7 +22,8 @@ The add-on uses Home Assistant Ingress and does not expose a host port, mount HA
 ## Functions and current limits
 
 - Show live TAU state, motivation, jobs, events and available resource measurements.
-- Grant, search and confirm deletion of Reward-Wissen entries through the TRC-AI API.
+- Grant, search and delete Reward-Wissen through the TRC-AI API. Grant requires a press-and-hold. Holding a red delete control removes one entry after 3 seconds and one more every additional 3 seconds; releasing stops it. Each deletion records an audit reason.
+- Animate the TAU triangle on newly received knowledge (green) and confirmed reward-memory deletion (red). These are simulated visual state signals, not claims of actual feelings. Red only deletes selected Reward-Wissen; it does not change protected memories or invent a points penalty.
 - Pause or resume the stored autonomy flag, update the Dream Mode flag and cancel eligible jobs.
 - Install as a responsive Home Assistant Ingress page and add it to an iPhone home screen as a PWA.
 
