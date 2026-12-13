@@ -1,0 +1,63 @@
+name: TAU Remote Add-on
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate standalone Home Assistant repository metadata
+        run: |
+          python -m pip install pyyaml
+          python - <<'PY'
+          from pathlib import Path
+          import yaml
+
+          repository = yaml.safe_load(Path('repository.yaml').read_text())
+          addon = yaml.safe_load(Path('tau_remote/config.yaml').read_text())
+          assert repository['url'] == 'https://github.com/firebreakHD/TAU-Remote'
+          assert addon['url'] == repository['url']
+          assert addon['slug'] == 'tau_remote'
+          assert addon['arch'] == ['amd64']
+          assert addon['image'] == 'ghcr.io/firebreakhd/tau-remote-addon-{arch}'
+          assert addon['ingress'] is True and addon['ingress_port'] == 8099
+          assert (Path('tau_remote/app.py').is_file() and
+                  Path('tau_remote/static/index.html').is_file())
+          print(f"TAU Remote {addon['version']} repository metadata is valid")
+          PY
+          node --check tau_remote/static/app.js
+      - name: Build amd64 image
+        run: |
+          version="$(awk '$1 == "version:" { print $2 }' tau_remote/config.yaml)"
+          docker build --platform linux/amd64 --build-arg "BUILD_VERSION=$version" \
+            -f tau_remote/Dockerfile \
+            -t "ghcr.io/firebreakhd/tau-remote-addon-amd64:$version" \
+            -t ghcr.io/firebreakhd/tau-remote-addon-amd64:latest .
+      - name: Publish independent Home Assistant image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "ghcr.io/firebreakhd/tau-remote-addon-amd64:$(awk '$1 == "version:" { print $2 }' tau_remote/config.yaml)"
+          docker push ghcr.io/firebreakhd/tau-remote-addon-amd64:latest
+          docker logout ghcr.io
+          docker manifest inspect ghcr.io/firebreakhd/tau-remote-addon-amd64:latest >/dev/null
