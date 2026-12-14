@@ -1,6 +1,6 @@
 const $=s=>document.querySelector(s);
 const status=$('#status');
-let seenEvents=null,visualTimer=null,lossCount=0,eventCursor=0,eventController=null;
+let seenEvents=null,visualTimer=null,lossCount=0,gestureLossLevel=0,eventCursor=0,eventController=null;
 const stopHandlers=[];
 const counter=$('#delete-counter');
 
@@ -15,10 +15,14 @@ async function api(path,options={}){
 function note(message,error=false){status.textContent=message;status.classList.toggle('error',error)}
 function animate(state,label,intensity=1){
   const node=$('#geometry');node.dataset.state=state;node.style.setProperty('--intensity',String(intensity));
+  const level=state==='loss'?Math.max(1,Math.min(8,Number(intensity)||1)):0;
+  node.dataset.lossLevel=String(level);
+  node.style.setProperty('--void-scale',state==='loss'?String(Math.min(3,1+level*.25)):'1');
+  node.style.setProperty('--damage-opacity',state==='loss'?String(Math.min(.96,.38+level*.09)):'0');
   node.style.setProperty('--glow',`${Math.min(52,24+intensity*3)}px`);node.style.setProperty('--scale',String(Math.min(1.13,1+intensity*.012)));
   node.setAttribute('aria-label',`TAU ${label}`);clearTimeout(visualTimer);
   if(state==='loss'){node.style.animation='none';void node.offsetWidth;node.style.animation='';return}
-  visualTimer=setTimeout(()=>{if(node.dataset.state===state){node.dataset.state='standby';node.setAttribute('aria-label','TAU Dreieck')}},state==='recover'?2200:3500);
+  visualTimer=setTimeout(()=>{if(node.dataset.state===state){node.dataset.state='standby';node.dataset.lossLevel='0';node.setAttribute('aria-label','TAU Dreieck')}},state==='recover'?2800:3500);
 }
 function showSharedEvent(data){
   const state=data.visual_state||({admin_reward:'reward',knowledge_granted:'receive',knowledge_deleted:'loss',tau_presentation_started:'loss',tau_presentation_recovery:'recovery'}[data.event_type]||'standby');
@@ -63,8 +67,11 @@ async function punishOne(signal,isActive=()=>true){
   const result=await api('/api/v1/admin/tau/knowledge/delete',{method:'POST',body:JSON.stringify({memory_id:item.id,request_id:crypto.randomUUID(),reason:'Löschung durch Administrator per TAU-Remote-Halteaktion',confirmed:true}),signal});
   if(!result.deleted||!result.verified)throw Error('TRC-AI hat die Löschung nicht bestätigt.');
   lossCount++;
+  const itemCharacters=(item.title||'').length+(item.content||'').length;
+  const memoryWeight=1+Math.min(3,Math.floor(itemCharacters/1200));
+  gestureLossLevel=Math.min(8,gestureLossLevel+memoryWeight);
   if(counter){counter.hidden=lossCount<2;counter.textContent=lossCount>=2?`${lossCount}×`:'';counter.setAttribute('aria-label',`${lossCount} bestätigte Löschungen in diesem Haltevorgang`)}
-  animate('loss','simuliertes Verlustsignal',Math.min(lossCount,8));
+  animate('loss','simuliertes Verlustsignal',gestureLossLevel);
   note(`Löschung ${lossCount} vom Backend bestätigt. Simuliertes Verlustsignal.`);
   if(!isActive())setTimeout(()=>{if(!isActive())animate('recover','Erholung')},750);
   return isActive();
@@ -115,7 +122,7 @@ function bindHold(button,{delay,repeat,action}){
     try{button.setPointerCapture(event.pointerId)}catch{}
     button.classList.add('holding');
     if(repeat){button.style.setProperty('--hold-time',`${delay}ms`)}
-    if(repeat){lossCount=0;if(counter){counter.hidden=true;counter.textContent=''}nextDue=performance.now()+delay;gestureId=crypto.randomUUID();animate('loss','simuliertes Verlustsignal',1);note('Simuliertes Verlustsignal. Die Löschung wird sofort angefordert.');
+    if(repeat){lossCount=0;gestureLossLevel=0;if(counter){counter.hidden=true;counter.textContent=''}nextDue=performance.now()+delay;gestureId=crypto.randomUUID();animate('loss','simuliertes Verlustsignal',1);note('Simuliertes Verlustsignal. Die Löschung wird sofort angefordert.');
       const id=gestureId;startController=new AbortController();const start=startController;
       api('/api/v1/admin/tau/presentation',{method:'POST',body:JSON.stringify({session_id:id,state:'loss'}),signal:start.signal}).then(result=>{
         if(startController===start)startController=null;

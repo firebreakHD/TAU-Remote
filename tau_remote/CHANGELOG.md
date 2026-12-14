@@ -1,5 +1,11 @@
 # Änderungsverlauf · TAU Remote
 
+## 0.1.11
+
+- Das normale TAU-Auge erhält feinere orange-goldene Orbitlinien und Lichtpunkte wie in der Filmreferenz.
+- Bei bestätigten Löschungen wachsen dunkler Kern und sichtbarer Ringausfall stufenweise. Die Stufe berücksichtigt Anzahl und Textumfang der in diesem Haltevorgang wirklich entfernten Einträge.
+- Rot-grüne Lichtsegmente und keilförmige Kernstücke brechen kurz aus; beim Loslassen setzt sich die Anzeige nach einer kurzen Pause wieder zusammen. Gelöschtes Wissen wird dabei nicht wiederhergestellt.
+
 ## 0.1.10
 
 - **Belohnen** ist jetzt ein einmaliger Tastendruck; die positive Reaktion startet direkt beim Drücken.

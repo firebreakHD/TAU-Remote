@@ -94,6 +94,7 @@ async def run():
             await target.hover()
             await page.mouse.down()
             await page.wait_for_function("document.querySelector('#geometry').dataset.state === 'loss'", timeout=1000)
+            assert await page.locator("#geometry").get_attribute("data-loss-level") == "1"
             await page.wait_for_function("document.querySelector('#status').textContent.includes('bestätigt')", timeout=1000)
             assert await page.locator(".ring-a").evaluate("e => getComputedStyle(e).fill") == "none"
             await page.screenshot(path="/tmp/tau-remote-loss.png", full_page=True)
@@ -102,6 +103,7 @@ async def run():
             await asyncio.sleep(3.2)
             assert len(deletes) == 2, "second delete must occur at the three-second cadence"
             assert await page.locator("#delete-counter").text_content() == "2×"
+            assert await page.locator("#geometry").get_attribute("data-loss-level") == "2"
             await page.mouse.up()
             assert await page.locator("#geometry").get_attribute("data-state") == "recover"
             assert await page.locator("#delete-counter").is_hidden(), "counter must clear on release"
@@ -110,6 +112,7 @@ async def run():
             assert len(deletes) == 2, "release must stop further deletion requests"
 
             # A release while the knowledge lookup is pending must prevent the POST.
+            entries[:] = [{"id": f"abort-{i}", "title": "Nicht löschen", "content": "Testwissen"} for i in range(5)]
             delayed_get = True
             await target.hover()
             await page.mouse.down()
