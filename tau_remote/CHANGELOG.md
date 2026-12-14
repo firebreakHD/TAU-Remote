@@ -1,5 +1,11 @@
 # Änderungsverlauf · TAU Remote
 
+## 0.1.20
+
+- Roter Knopf reagiert auf Pointer- und native Touch-Ereignisse; der Klickpfad bleibt als Rückfall erhalten und löst den ersten Druck nur einmal aus.
+- Die SVG-Kontur zeigt den Haltefortschritt jetzt tatsächlich und läuft bis zur nächsten bestätigten Löschung einmal um den Knopf.
+- Neue PWA-Cache-Kennung und Asset-Versionen laden die aktuelle Bedienlogik.
+
 ## 0.1.19
 
 - Normale Touch-Klicks starten die erste Löschung auch dann, wenn eine mobile WebView kein verwertbares `pointerdown`-Ereignis liefert. Ein bereits ausgelöster Pointer-Klick wird nicht doppelt ausgeführt.

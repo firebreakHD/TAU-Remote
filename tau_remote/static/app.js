@@ -167,7 +167,7 @@ function bindHold(button,{delay,repeat,action}){
   };
   const begin=event=>{
     if(active||(event.button!==undefined&&event.button!==0))return;
-    event.preventDefault();active=true;steps=0;firstPending=repeat;skipClick=true;pointerId=event.pointerId;
+    if(event.cancelable)event.preventDefault();active=true;steps=0;firstPending=repeat;skipClick=true;pointerId=event.pointerId;
     clearTimeout(recoveryTimer);recoveryTimer=null;button.classList.remove('recovering');
     localRecoveryActive=false;clearTimeout(recoveryProtectionTimer);
     if(repeat)localLossActive=true;
@@ -191,6 +191,15 @@ function bindHold(button,{delay,repeat,action}){
   button.addEventListener('pointercancel',()=>stop('cancel'));
   button.addEventListener('lostpointercapture',()=>stop('cancel'));
   button.addEventListener('pointerleave',event=>{if(event.pointerType==='mouse'&&event.buttons===0)stop('cancel')});
+  // HA's iOS webview can miss Pointer Events on touch. Keep a native touch
+  // path as well; begin() deduplicates it when Pointer Events did arrive.
+  button.addEventListener('touchstart',event=>begin(event),{passive:false});
+  button.addEventListener('touchend',()=>stop('release'));
+  button.addEventListener('touchcancel',()=>stop('cancel'));
+  if(!('PointerEvent' in window)){
+    button.addEventListener('mousedown',begin);
+    window.addEventListener('mouseup',()=>stop('release'));
+  }
   button.addEventListener('click',event=>{
     event.preventDefault();if(skipClick){skipClick=false;return}
     if(repeat&&event.detail>0){
