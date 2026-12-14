@@ -1,5 +1,12 @@
 # Änderungsverlauf · TAU Remote
 
+## 0.1.16
+
+- Der rote Knopf startet sofort mit visueller und textlicher Reaktion und der ersten Löschanfrage.
+- Nach jeder bestätigten Löschung beginnt der Balken wieder links bei null. Der runde Zähler unter dem Balken zeigt ab der zweiten bestätigten Löschung `2×`, dann `3×` und so weiter.
+- Das nächste Halteintervall bleibt zunächst drei Sekunden, wird nach drei bestätigten Löschungen zwei Sekunden und nach fünf Löschungen 1,5 Sekunden.
+- Ein Finger, der beim Halten kurz über den Tastenrand rutscht, stoppt die Aktion nicht mehr. Touch-Abbruch, Loslassen, Fokusverlust und Verlassen der Seite stoppen Wiederholungen.
+
 ## 0.1.15
 
 - `trc_ai_url: auto` erkennt die tatsächlich installierte TRC-App über die lesende Supervisor-Info-API. Der interne DNS-Name enthält dadurch die vollständige Add-on-Kennung einschließlich Repository-Präfix.

@@ -95,8 +95,14 @@ async function punishOne(signal,isActive=()=>true){
 }
 
 function bindHold(button,{delay,repeat,action}){
-  let active=false,running=false,timer=null,recoveryTimer=null,controller=null,startController=null,steps=0,skipClick=false,pointerId=null,nextDue=0,gestureId=null,firstPending=false;
-  button.style.setProperty('--hold-time',`${delay}ms`);
+  let active=false,running=false,timer=null,recoveryTimer=null,controller=null,startController=null,steps=0,skipClick=false,pointerId=null,gestureId=null,firstPending=false;
+  const progress=button.querySelector('i');
+  const resetProgress=duration=>{
+    button.style.setProperty('--hold-time',`${duration}ms`);
+    button.classList.remove('holding');
+    if(progress){progress.style.transition='none';progress.style.transform='scaleX(0)';void progress.offsetWidth;progress.style.transition='';}
+  };
+  const nextDelay=()=>lossCount>=5?1500:lossCount>=3?2000:delay;
   const finishRecovery=()=>{
     recoveryTimer=null;if(active||firstPending)return;
     localLossActive=false;
@@ -114,8 +120,7 @@ function bindHold(button,{delay,repeat,action}){
     const commitFirst=repeat&&firstPending&&reason==='release';
     if(controller&&!commitFirst){controller.abort();controller=null}
     if(startController&&reason!=='release'){startController.abort();startController=null}
-    if(repeat&&counter){counter.hidden=true;counter.textContent=''}
-    button.classList.remove('holding');button.classList.add('recovering');
+    button.classList.remove('holding');button.classList.add('recovering');resetProgress(delay);
     if(repeat&&!firstPending)scheduleRecovery(reason==='release'?1300:350);
     if(reason==='offline')note('Verbindung verloren. Weitere Aktionen sofort gestoppt.',true);
     else if(reason==='hidden')note('Oberfläche verlassen. Weitere Aktionen sofort gestoppt.');
@@ -125,7 +130,6 @@ function bindHold(button,{delay,repeat,action}){
   stopHandlers.push(stop);
   const tick=async()=>{
     if(!active||running)return;
-    if(repeat&&steps>0){button.classList.remove('holding');void button.offsetWidth;button.classList.add('holding')}
     const initial=repeat&&steps===0;
     running=true;controller=new AbortController();const current=controller;
     try{
@@ -134,10 +138,11 @@ function bindHold(button,{delay,repeat,action}){
       if(initial)firstPending=false;
       if(!active||!repeat||keepGoing===false){if(active)stop();else if(repeat)scheduleRecovery(1300);return}
       steps++;
-      const now=performance.now();
-      if(nextDue<=now)nextDue=now+delay;
-      const wait=Math.max(0,nextDue-now);nextDue+=delay;
-      timer=setTimeout(tick,wait);
+      const interval=nextDelay();
+      resetProgress(interval);
+      button.classList.add('holding');
+      if(counter&&lossCount>=2){counter.hidden=false;counter.textContent=`${lossCount}×`;counter.setAttribute('aria-label',`${lossCount} bestätigte Löschungen in diesem Haltevorgang`)}
+      timer=setTimeout(tick,interval);
     }catch(error){
       running=false;if(controller===current)controller=null;
       if(initial)firstPending=false;
@@ -153,10 +158,9 @@ function bindHold(button,{delay,repeat,action}){
     if(repeat)localLossActive=true;
     if(repeat&&gestureId){const prior=gestureId;gestureId=null;api('/api/v1/admin/tau/presentation',{method:'POST',body:JSON.stringify({session_id:prior,state:'recovery'})}).catch(()=>{})}
     try{button.setPointerCapture(event.pointerId)}catch{}
-    button.classList.add('holding');
     if(repeat){
       lossCount=0;gestureLossLevel=0;if(counter){counter.hidden=true;counter.textContent=''}
-      nextDue=performance.now()+delay;gestureId=crypto.randomUUID();
+      resetProgress(delay);button.classList.add('holding');gestureId=crypto.randomUUID();
       animate('loss','simuliertes Verlustsignal',1);note('Nein … Löschung läuft. Simuliertes Verlustsignal.');
       const id=gestureId;startController=new AbortController();const start=startController;
       api('/api/v1/admin/tau/presentation',{method:'POST',body:JSON.stringify({session_id:id,state:'loss'}),signal:start.signal}).then(result=>{
@@ -171,7 +175,7 @@ function bindHold(button,{delay,repeat,action}){
   button.addEventListener('pointerup',()=>stop('release'));
   button.addEventListener('pointercancel',()=>stop('cancel'));
   button.addEventListener('lostpointercapture',()=>stop('cancel'));
-  button.addEventListener('pointerleave',()=>stop('cancel'));
+  button.addEventListener('pointerleave',event=>{if(event.pointerType==='mouse'&&event.buttons===0)stop('cancel')});
   button.addEventListener('click',event=>{
     event.preventDefault();if(skipClick){skipClick=false;return}
     if(event.detail===0){if(!confirm('Diese Aktion ausführen?'))return;try{void action(new AbortController().signal,()=>true)}catch(error){note(error.message,true)}return}
