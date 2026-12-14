@@ -2,6 +2,7 @@ const $=s=>document.querySelector(s);
 const status=$('#status');
 let seenEvents=null,visualTimer=null,lossCount=0,eventCursor=0,eventController=null;
 const stopHandlers=[];
+const counter=$('#delete-counter');
 
 async function api(path,options={}){
   const headers={'Accept':'application/json',...(options.body?{'Content-Type':'application/json','X-TAU-Remote-Request':'1'}:{}),...options.headers};
@@ -48,6 +49,7 @@ async function subscribeEvents(){
   }
 }
 async function reward(signal){
+  animate('happy','Belohnung');note('Belohnung wird registriert …');
   const result=await api('/api/v1/admin/tau/reward',{method:'POST',body:JSON.stringify({confirmed:true}),signal});
   if(!result.recorded)throw Error('TRC-AI hat die Belohnung nicht bestätigt.');
   animate('happy','Belohnung');note('Belohnung registriert. Simulierte positive Reaktion.');
@@ -60,7 +62,9 @@ async function punishOne(signal,isActive=()=>true){
   if(!isActive())return false;
   const result=await api('/api/v1/admin/tau/knowledge/delete',{method:'POST',body:JSON.stringify({memory_id:item.id,request_id:crypto.randomUUID(),reason:'Löschung durch Administrator per TAU-Remote-Halteaktion',confirmed:true}),signal});
   if(!result.deleted||!result.verified)throw Error('TRC-AI hat die Löschung nicht bestätigt.');
-  lossCount++;animate('loss','simuliertes Verlustsignal',Math.min(lossCount,8));
+  lossCount++;
+  if(counter){counter.hidden=lossCount<2;counter.textContent=lossCount>=2?`${lossCount}×`:'';counter.setAttribute('aria-label',`${lossCount} bestätigte Löschungen in diesem Haltevorgang`)}
+  animate('loss','simuliertes Verlustsignal',Math.min(lossCount,8));
   note(`Löschung ${lossCount} vom Backend bestätigt. Simuliertes Verlustsignal.`);
   if(!isActive())setTimeout(()=>{if(!isActive())animate('recover','Erholung')},750);
   return isActive();
@@ -76,6 +80,7 @@ function bindHold(button,{delay,repeat,action}){
     if(controller){controller.abort();controller=null}
     if(startController){startController.abort();startController=null}
     if(repeat&&gestureId){const id=gestureId;gestureId=null;api('/api/v1/admin/tau/presentation',{method:'POST',body:JSON.stringify({session_id:id,state:'recovery'})}).catch(()=>{})}
+    if(repeat&&counter){counter.hidden=true;counter.textContent=''}
     button.classList.remove('holding');button.classList.add('recovering');
     if(repeat)animate('recover','Erholung');
     if(reason==='offline')note('Verbindung verloren. Aktion sofort gestoppt.',true);
@@ -87,15 +92,16 @@ function bindHold(button,{delay,repeat,action}){
   stopHandlers.push(stop);
   const tick=async()=>{
     if(!active||running)return;
+    if(repeat&&steps>0){button.classList.remove('holding');void button.offsetWidth;button.classList.add('holding')}
     running=true;controller=new AbortController();const current=controller;
     try{
       const keepGoing=await action(current.signal,isActive);running=false;
       if(controller===current)controller=null;
       if(!active||!repeat||keepGoing===false){if(active)stop();return}
       steps++;
-      nextDue=performance.now()+delay;
-      const wait=Math.max(0,nextDue-performance.now());
-      button.classList.remove('holding');void button.offsetWidth;button.classList.add('holding');
+      const now=performance.now();
+      if(nextDue<=now)nextDue=now+delay;
+      const wait=Math.max(0,nextDue-now);nextDue+=delay;
       timer=setTimeout(tick,wait);
     }catch(error){
       running=false;if(controller===current)controller=null;
@@ -109,13 +115,14 @@ function bindHold(button,{delay,repeat,action}){
     try{button.setPointerCapture(event.pointerId)}catch{}
     button.classList.add('holding');
     if(repeat){button.style.setProperty('--hold-time',`${delay}ms`)}
-    if(repeat){lossCount=0;nextDue=performance.now();gestureId=crypto.randomUUID();animate('loss','simuliertes Verlustsignal',1);note('Simuliertes Verlustsignal. Die Löschung wird sofort angefordert.');
+    if(repeat){lossCount=0;if(counter){counter.hidden=true;counter.textContent=''}nextDue=performance.now()+delay;gestureId=crypto.randomUUID();animate('loss','simuliertes Verlustsignal',1);note('Simuliertes Verlustsignal. Die Löschung wird sofort angefordert.');
       const id=gestureId;startController=new AbortController();const start=startController;
       api('/api/v1/admin/tau/presentation',{method:'POST',body:JSON.stringify({session_id:id,state:'loss'}),signal:start.signal}).then(result=>{
         if(startController===start)startController=null;
-        if(active){tick();if(result.reaction)note(result.reaction)}
+        if(active){if(result.reaction)note(result.reaction)}
         else api('/api/v1/admin/tau/presentation',{method:'POST',body:JSON.stringify({session_id:id,state:'recovery'})}).catch(()=>{});
       }).catch(error=>{if(error.name!=='AbortError'&&active){note(error.message||'Verlustsignal konnte nicht übertragen werden.',true);stop('error')}});
+      tick();
     } else tick();
   };
   button.addEventListener('pointerdown',begin);
@@ -142,7 +149,29 @@ async function checkNewData(){
   seenEvents=new Set(events.map(eventKey));
 }
 
-bindHold($('#reward'),{delay:1000,repeat:false,action:reward});
+function bindPress(button,action){
+  let busy=false,skipClick=false,controller=null,clickTimer=null;
+  const release=()=>{button.classList.remove('holding','recovering')};
+  const press=event=>{
+    if(busy||(event.button!==undefined&&event.button!==0))return;
+    event.preventDefault();busy=true;skipClick=true;clearTimeout(clickTimer);clickTimer=setTimeout(()=>{skipClick=false},700);button.classList.add('holding');
+    try{if(event.pointerId!==undefined)button.setPointerCapture(event.pointerId)}catch{}
+    controller=new AbortController();
+    Promise.resolve(action(controller.signal,()=>true)).catch(error=>{if(error.name!=='AbortError')note(error.message||'Aktion fehlgeschlagen.',true)}).finally(()=>{busy=false;controller=null;release()});
+  };
+  button.addEventListener('pointerdown',press);
+  button.addEventListener('pointerup',release);
+  button.addEventListener('pointercancel',release);
+  button.addEventListener('lostpointercapture',release);
+  button.addEventListener('pointerleave',release);
+  button.addEventListener('click',event=>{
+    event.preventDefault();if(skipClick){skipClick=false;clearTimeout(clickTimer);return}
+    if(event.detail===0&&!busy){controller=new AbortController();Promise.resolve(action(controller.signal,()=>true)).catch(error=>note(error.message,true)).finally(()=>controller=null)}
+  });
+  stopHandlers.push(reason=>{controller?.abort();busy=false;release();if(reason==='offline')note('Verbindung verloren.',true)});
+}
+
+bindPress($('#reward'),reward);
 bindHold($('#punish'),{delay:3000,repeat:true,action:punishOne});
 checkNewData().catch(()=>{});subscribeEvents();
 window.addEventListener('pagehide',()=>eventController?.abort());

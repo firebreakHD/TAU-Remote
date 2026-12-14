@@ -34,6 +34,7 @@ async def run():
             page = await context.new_page()
             entries = [{"id": "one", "title": "Eintrag Eins"}, {"id": "two", "title": "Eintrag Zwei"}]
             deletes = []
+            rewards = []
             delayed_get = False
             presentations = []
 
@@ -63,6 +64,7 @@ async def run():
                     entries[:] = [item for item in entries if item["id"] != body["memory_id"]]
                     await route.fulfill(json={"deleted": True, "verified": True})
                 elif path.endswith("/reward"):
+                    rewards.append(request.post_data_json)
                     await route.fulfill(json={"recorded": True})
                 else:
                     await route.fulfill(status=404, json={"error": {"message": "unexpected route"}})
@@ -79,18 +81,30 @@ async def run():
             assert button["y"] + button["height"] < 844 and css in {"6px", "7px"}
             await page.screenshot(path="/tmp/tau-remote-mobile.png", full_page=True)
 
+            # Green is a one-shot press, not a hold action.
+            reward = page.locator("#reward")
+            await reward.hover()
+            await page.mouse.down()
+            assert await page.locator("#geometry").get_attribute("data-state") == "happy"
+            await page.mouse.up()
+            await asyncio.sleep(1.2)
+            assert len(rewards) == 1, "green must perform one action per press, with no repeat while held"
+
             target = page.locator("#punish")
             await target.hover()
             await page.mouse.down()
-            assert await page.locator("#geometry").get_attribute("data-state") == "loss"
+            await page.wait_for_function("document.querySelector('#geometry').dataset.state === 'loss'", timeout=1000)
             await page.wait_for_function("document.querySelector('#status').textContent.includes('bestätigt')", timeout=1000)
             assert await page.locator(".ring-a").evaluate("e => getComputedStyle(e).fill") == "none"
             await page.screenshot(path="/tmp/tau-remote-loss.png", full_page=True)
             assert len(deletes) == 1, "first delete must be immediate"
+            assert await page.locator("#delete-counter").is_hidden(), "counter must be hidden after initial deletion"
             await asyncio.sleep(3.2)
             assert len(deletes) == 2, "second delete must occur at the three-second cadence"
+            assert await page.locator("#delete-counter").text_content() == "2×"
             await page.mouse.up()
             assert await page.locator("#geometry").get_attribute("data-state") == "recover"
+            assert await page.locator("#delete-counter").is_hidden(), "counter must clear on release"
             assert [item["state"] for item in presentations[:2]] == ["loss", "recovery"]
             await asyncio.sleep(3.2)
             assert len(deletes) == 2, "release must stop further deletion requests"

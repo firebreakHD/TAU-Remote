@@ -1,5 +1,11 @@
 # Änderungsverlauf · TAU Remote
 
+## 0.1.10
+
+- **Belohnen** ist jetzt ein einmaliger Tastendruck; die positive Reaktion startet direkt beim Drücken.
+- **Bestrafen** startet Animation und erste Löschanfrage parallel sofort beim Drücken. Bestätigte Folgelöschungen erfolgen im 3-Sekunden-Takt; der Fortschrittsbalken beginnt pro Intervall wieder bei null.
+- Beim Halten zeigt ein kleiner runder Zähler ab der zweiten bestätigten Löschung `2×`, dann `3×` usw.; beim Loslassen wird er zurückgesetzt.
+
 ## 0.1.9
 
 - TRC-AI DEV wird über den aktuellen Supervisor-DNS-Namen `trc-ai-next.local.hass.io` erreicht; Stable verwendet `trc-ai.local.hass.io`.
