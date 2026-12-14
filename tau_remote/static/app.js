@@ -51,7 +51,7 @@ async function subscribeEvents(){
   eventController?.abort();eventController=new AbortController();const signal=eventController.signal;
   while(!signal.aborted){
     try{
-      const response=await fetch(new URL(`/api/v1/admin/tau/events/stream?after_id=${eventCursor}`,document.baseURI),{headers:{Accept:'text/event-stream'},cache:'no-store',credentials:'same-origin',signal});
+      const response=await fetch(new URL(`./api/v1/admin/tau/events/stream?after_id=${eventCursor}`,document.baseURI),{headers:{Accept:'text/event-stream'},cache:'no-store',credentials:'same-origin',signal});
       if(!response.ok||!response.body)throw Error('Ereignisstream nicht verfügbar');
       const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='';
       while(!signal.aborted){

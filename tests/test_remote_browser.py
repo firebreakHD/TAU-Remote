@@ -10,16 +10,33 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 from functools import partial
+from time import monotonic
+from urllib.parse import urlsplit
 
 from playwright.async_api import async_playwright
 
 
 ROOT = Path(__file__).resolve().parents[1] / "tau_remote" / "static"
+INGRESS = "/api/hassio_ingress/remote-test"
 
 
 class QuietHandler(SimpleHTTPRequestHandler):
     def log_message(self, *_):
         pass
+
+    def do_GET(self):
+        if self.path.startswith(INGRESS + "/"):
+            self.path = self.path[len(INGRESS):]
+            if self.path == "/":
+                document = (ROOT / "index.html").read_text().replace(
+                    '<base href="./">', f'<base href="{INGRESS}/">').encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(document)))
+                self.end_headers()
+                self.wfile.write(document)
+                return
+        super().do_GET()
 
 
 async def run():
@@ -34,6 +51,8 @@ async def run():
             page = await context.new_page()
             entries = [{"id": f"item-{i}", "title": f"Eintrag {i}", "content": "kurzer Text"} for i in range(5)]
             deletes = []
+            delete_times = []
+            stream_paths = []
             rewards = []
             delayed_get = False
             presentations = []
@@ -49,6 +68,7 @@ async def run():
                 elif path.endswith("/events"):
                     await route.fulfill(json={"events": []})
                 elif path.endswith("/events/stream"):
+                    stream_paths.append(urlsplit(request.url).path)
                     await route.fulfill(status=200, content_type="text/event-stream",
                                         body='event: snapshot\ndata: {"visual_state":"standby","cursor":0}\n\n')
                 elif path.endswith("/presentation"):
@@ -65,6 +85,7 @@ async def run():
                 elif path.endswith("/knowledge/delete"):
                     body = request.post_data_json
                     deletes.append(body)
+                    delete_times.append(monotonic())
                     entries[:] = [item for item in entries if item["id"] != body["memory_id"]]
                     await route.fulfill(json={"deleted": True, "verified": True})
                 elif path.endswith("/reward"):
@@ -122,8 +143,9 @@ async def run():
             await page.screenshot(path="/tmp/tau-remote-loss.png", full_page=True)
             assert len(deletes) == 2, "first deletion of a hold must be immediate"
             assert await page.locator("#delete-counter").is_hidden(), "counter must be hidden after initial deletion"
-            await asyncio.sleep(3.2)
+            await page.wait_for_function("document.querySelector('#delete-counter').textContent === '2×'", timeout=4500)
             assert len(deletes) == 3, "second delete must occur at the three-second cadence"
+            assert 2.7 <= delete_times[2] - delete_times[1] <= 4.3, delete_times
             assert await page.locator("#delete-counter").text_content() == "2×"
             assert await page.locator("#geometry").get_attribute("data-loss-level") == "2"
             await page.mouse.up()
@@ -193,6 +215,19 @@ async def run():
             await page.reload()
             await page.locator("#geometry").wait_for()
             await page.get_by_role("status").filter(has_text="TRC-AI ist nicht erreichbar").wait_for()
+
+            # In HA Ingress every API request, including the live stream, must
+            # stay under the ingress base rather than escape to HA's root API.
+            connection_response = {"status": "ok", "version": "0.5.19"}
+            stream_paths.clear()
+            await page.goto(url.rstrip("/") + INGRESS + "/")
+            await page.get_by_role("status").filter(has_text="TRC-AI verbunden").wait_for()
+            await page.wait_for_timeout(200)
+            assert stream_paths and all(path.startswith(INGRESS + "/") for path in stream_paths), stream_paths
+            previous_rewards = len(rewards)
+            await page.locator("#reward").click()
+            await page.get_by_role("status").filter(has_text="Belohnung registriert").wait_for()
+            assert len(rewards) == previous_rewards + 1
             print(f"PASS: tap-delete=1, hold-repeat=1, progressive-hole=1, release-stop=1, aborts=3, deleted={len(deletes)}")
             print("Screenshots: /tmp/tau-remote-mobile.png /tmp/tau-remote-desktop.png")
             await browser.close()

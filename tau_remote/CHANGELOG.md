@@ -1,5 +1,10 @@
 # Änderungsverlauf · TAU Remote
 
+## 0.1.14
+
+- Der Live-Ereignisstream bleibt innerhalb des Home-Assistant-Ingress-Pfads. Er wird nicht mehr versehentlich an die Home-Assistant-Root-API geschickt.
+- Der Browsercheck prüft den Stream und einen Belohnungsklick zusätzlich unter einem HA-Ingress-Präfix sowie den gemessenen Wiederholungstakt.
+
 ## 0.1.13
 
 - Die Startanzeige prüft jetzt die echte Verbindung über TRC-AI `system/status` und zeigt die erreichte DEV-Version.
