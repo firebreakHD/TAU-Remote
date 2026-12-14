@@ -1,5 +1,13 @@
 # Änderungsverlauf · TAU Remote
 
+## 0.1.7
+
+- Der erste Druck auf **Bestrafen** löst die erste Löschanfrage sofort aus; bestätigte weitere Löschungen folgen frühestens drei Sekunden später.
+- Loslassen, Touch-Abbruch, Seitenwechsel, Fensterwechsel und Offline-Erkennung stoppen Timer und abbrechbare Browseranfragen.
+- Simuliertes Verlustsignal und optionale Browser-Sprachausgabe beginnen schon beim ersten Druck; jede bestätigte Löschung verstärkt die Dreiecksanimation, Loslassen leitet die Erholung ein.
+- TAU wird als größeres, zentriertes, animiertes, nach unten gerichtetes Dreieck mit rot-orangen Licht- und Ringbewegungen dargestellt.
+- Die beiden Bedienknöpfe sind etwas kleiner und rechteckig; das Layout bleibt auf schmalen und niedrigen Displays vollständig sichtbar.
+
 ## 0.1.6
 
 - Fernbedienung auf zwei große Haltebuttons reduziert: grün Belohnen, rot Bestrafen.
