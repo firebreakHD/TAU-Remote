@@ -1,5 +1,10 @@
 # Änderungsverlauf · TAU Remote
 
+## 0.1.9
+
+- TRC-AI DEV wird über den aktuellen Supervisor-DNS-Namen `trc-ai-next.local.hass.io` erreicht; Stable verwendet `trc-ai.local.hass.io`.
+- Bestehende Remote-Konfigurationen mit den alten `addon_trc_ai_next`/`addon_trc_ai`-Standardadressen werden beim Start automatisch auf die Supervisor-DNS-Namen umgestellt. Benutzerdefinierte URLs bleiben erhalten.
+
 ## 0.1.8
 
 - Remote und TRC-TAU-Ansicht beziehen Live-Zustand und Reaktionstext aus demselben authentifizierten TRC-Ereignisstream; die PC-Ansicht reagiert damit direkt auf Handyaktionen.

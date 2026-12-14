@@ -18,6 +18,11 @@ STATIC = Path(__file__).with_name("static")
 OPTIONS_PATH = Path(os.environ.get("TAU_REMOTE_OPTIONS", "/data/options.json"))
 MAX_BODY = 32 * 1024
 MAX_RESPONSE = 1024 * 1024
+DEFAULT_TRC_AI_URL = "http://trc-ai-next.local.hass.io:8099"
+LEGACY_TRC_AI_URLS = {
+    "http://addon_trc_ai_next:8099": DEFAULT_TRC_AI_URL,
+    "http://addon_trc_ai:8099": "http://trc-ai.local.hass.io:8099",
+}
 CATEGORY = re.compile(r"^[a-z][a-z0-9_-]{0,47}$")
 JOB_ID = re.compile(r"^[0-9a-fA-F-]{36}$")
 NO_REDIRECT = build_opener(type("NoRedirect", (HTTPRedirectHandler,), {
@@ -38,8 +43,9 @@ def load_options() -> dict:
         values = json.loads(OPTIONS_PATH.read_text())
     except (OSError, json.JSONDecodeError):
         values = {}
+    configured_url = str(values.get("trc_ai_url", DEFAULT_TRC_AI_URL)).strip()
     return {
-        "trc_ai_url": str(values.get("trc_ai_url", "")).strip(),
+        "trc_ai_url": LEGACY_TRC_AI_URLS.get(configured_url, configured_url),
         "trc_ai_admin_token": str(values.get("trc_ai_admin_token", "")),
     }
 

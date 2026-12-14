@@ -9,7 +9,7 @@ TAU Remote is a standalone Home Assistant add-on repository for the mobile TAU c
 3. Reload the store and install **TAU Remote** from its own repository.
 4. Configure the backend URL and the TRC-AI administrator token, then restart the add-on.
 
-For TRC-AI DEV, the default backend URL is `http://addon_trc_ai_next:8099`. For Stable, use `http://addon_trc_ai:8099`. If the add-on network cannot resolve that address, set a reachable internal URL or trusted HTTPS reverse-proxy address.
+For TRC-AI DEV, the default backend URL is `http://trc-ai-next.local.hass.io:8099`. For Stable, use `http://trc-ai.local.hass.io:8099`. These are Supervisor's internal app DNS names, not host-port mappings. A trusted HTTPS reverse-proxy address can also be configured.
 
 Use the administrator token configured on the connected TRC-AI add-on. TAU Remote stores it in its own Supervisor configuration and forwards it only from the Remote server to TRC-AI. The token is not sent to the browser. Do not expose an unencrypted TRC-AI API to the public Internet.
 
