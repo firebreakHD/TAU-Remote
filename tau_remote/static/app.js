@@ -1,6 +1,6 @@
 const $=s=>document.querySelector(s);
 const status=$('#status');
-let seenEvents=null,visualTimer=null,lossCount=0,gestureLossLevel=0,eventCursor=0,eventController=null;
+let seenEvents=null,visualTimer=null,lossCount=0,gestureLossLevel=0,eventCursor=0,eventController=null,localLossActive=false;
 const stopHandlers=[];
 const counter=$('#delete-counter');
 
@@ -27,6 +27,9 @@ function animate(state,label,intensity=1){
 function showSharedEvent(data){
   const state=data.visual_state||({admin_reward:'reward',knowledge_granted:'receive',knowledge_deleted:'loss',tau_presentation_started:'loss',tau_presentation_recovery:'recovery'}[data.event_type]||'standby');
   const visual=state==='reward'?'happy':state==='receive'?'receive':state==='loss'?'loss':state==='recovery'?'recover':'standby';
+  const currentLevel=Number($('#geometry').dataset.lossLevel||0);
+  if(localLossActive&&['standby','recover'].includes(visual))return;
+  if(localLossActive&&visual==='loss'&&Number(data.intensity||1)<currentLevel)return;
   animate(visual,data.reaction||({standby:'Bereit',recovery:'Erholung'})[state]||'TAU',data.intensity||1);
   if(data.reaction)note(data.reaction);
 }
@@ -78,33 +81,42 @@ async function punishOne(signal,isActive=()=>true){
 }
 
 function bindHold(button,{delay,repeat,action}){
-  let active=false,running=false,timer=null,controller=null,startController=null,steps=0,skipClick=false,pointerId=null,nextDue=0,gestureId=null;
+  let active=false,running=false,timer=null,recoveryTimer=null,controller=null,startController=null,steps=0,skipClick=false,pointerId=null,nextDue=0,gestureId=null,firstPending=false;
   button.style.setProperty('--hold-time',`${delay}ms`);
-  const isActive=()=>active;
+  const finishRecovery=()=>{
+    recoveryTimer=null;if(active||firstPending)return;
+    localLossActive=false;
+    if(repeat&&gestureId){const id=gestureId;gestureId=null;api('/api/v1/admin/tau/presentation',{method:'POST',body:JSON.stringify({session_id:id,state:'recovery'})}).catch(()=>{})}
+    if(repeat)animate('recover','Erholung');
+    setTimeout(()=>button.classList.remove('recovering'),700);
+  };
+  const scheduleRecovery=(wait=1200)=>{clearTimeout(recoveryTimer);recoveryTimer=setTimeout(finishRecovery,wait)};
   const stop=(reason='release')=>{
     if(!active)return;
     active=false;clearTimeout(timer);timer=null;
-    if(controller){controller.abort();controller=null}
-    if(startController){startController.abort();startController=null}
-    if(repeat&&gestureId){const id=gestureId;gestureId=null;api('/api/v1/admin/tau/presentation',{method:'POST',body:JSON.stringify({session_id:id,state:'recovery'})}).catch(()=>{})}
+    // Pointer-up ends repetition, but the first press already authorized one deletion.
+    const commitFirst=repeat&&firstPending&&reason==='release';
+    if(controller&&!commitFirst){controller.abort();controller=null}
+    if(startController&&reason!=='release'){startController.abort();startController=null}
     if(repeat&&counter){counter.hidden=true;counter.textContent=''}
     button.classList.remove('holding');button.classList.add('recovering');
-    if(repeat)animate('recover','Erholung');
-    if(reason==='offline')note('Verbindung verloren. Aktion sofort gestoppt.',true);
-    else if(reason==='hidden')note('Oberfläche verlassen. Aktion sofort gestoppt.');
+    if(repeat&&!firstPending)scheduleRecovery(reason==='release'?1300:350);
+    if(reason==='offline')note('Verbindung verloren. Weitere Aktionen sofort gestoppt.',true);
+    else if(reason==='hidden')note('Oberfläche verlassen. Weitere Aktionen sofort gestoppt.');
     else if(steps)note(`Gestoppt. ${steps} Löschung(en) vom Backend bestätigt.`);
-    setTimeout(()=>button.classList.remove('recovering'),700);
     pointerId=null;
   };
   stopHandlers.push(stop);
   const tick=async()=>{
     if(!active||running)return;
     if(repeat&&steps>0){button.classList.remove('holding');void button.offsetWidth;button.classList.add('holding')}
+    const initial=repeat&&steps===0;
     running=true;controller=new AbortController();const current=controller;
     try{
-      const keepGoing=await action(current.signal,isActive);running=false;
+      const keepGoing=await action(current.signal,()=>active||(initial&&firstPending));running=false;
       if(controller===current)controller=null;
-      if(!active||!repeat||keepGoing===false){if(active)stop();return}
+      if(initial)firstPending=false;
+      if(!active||!repeat||keepGoing===false){if(active)stop();else if(repeat)scheduleRecovery(1300);return}
       steps++;
       const now=performance.now();
       if(nextDue<=now)nextDue=now+delay;
@@ -112,36 +124,41 @@ function bindHold(button,{delay,repeat,action}){
       timer=setTimeout(tick,wait);
     }catch(error){
       running=false;if(controller===current)controller=null;
-      if(error.name==='AbortError')return;
-      note(error.message||'Aktion fehlgeschlagen.',true);stop('error');
+      if(initial)firstPending=false;
+      if(error.name==='AbortError'){if(!active&&repeat)scheduleRecovery(350);return}
+      note(error.message||'Aktion fehlgeschlagen.',true);stop('error');if(repeat&&!active)scheduleRecovery(350);
     }
   };
   const begin=event=>{
     if(active||(event.button!==undefined&&event.button!==0))return;
-    event.preventDefault();active=true;steps=0;skipClick=true;pointerId=event.pointerId;
+    event.preventDefault();active=true;steps=0;firstPending=repeat;skipClick=true;pointerId=event.pointerId;
+    clearTimeout(recoveryTimer);recoveryTimer=null;button.classList.remove('recovering');
+    if(repeat)localLossActive=true;
+    if(repeat&&gestureId){const prior=gestureId;gestureId=null;api('/api/v1/admin/tau/presentation',{method:'POST',body:JSON.stringify({session_id:prior,state:'recovery'})}).catch(()=>{})}
     try{button.setPointerCapture(event.pointerId)}catch{}
     button.classList.add('holding');
-    if(repeat){button.style.setProperty('--hold-time',`${delay}ms`)}
-    if(repeat){lossCount=0;gestureLossLevel=0;if(counter){counter.hidden=true;counter.textContent=''}nextDue=performance.now()+delay;gestureId=crypto.randomUUID();animate('loss','simuliertes Verlustsignal',1);note('Simuliertes Verlustsignal. Die Löschung wird sofort angefordert.');
+    if(repeat){
+      lossCount=0;gestureLossLevel=0;if(counter){counter.hidden=true;counter.textContent=''}
+      nextDue=performance.now()+delay;gestureId=crypto.randomUUID();
+      animate('loss','simuliertes Verlustsignal',1);note('Nein … Löschung läuft. Simuliertes Verlustsignal.');
       const id=gestureId;startController=new AbortController();const start=startController;
       api('/api/v1/admin/tau/presentation',{method:'POST',body:JSON.stringify({session_id:id,state:'loss'}),signal:start.signal}).then(result=>{
         if(startController===start)startController=null;
-        if(active){if(result.reaction)note(result.reaction)}
-        else api('/api/v1/admin/tau/presentation',{method:'POST',body:JSON.stringify({session_id:id,state:'recovery'})}).catch(()=>{});
-      }).catch(error=>{if(error.name!=='AbortError'&&active){note(error.message||'Verlustsignal konnte nicht übertragen werden.',true);stop('error')}});
-      tick();
-    } else tick();
+        if(active&&result.reaction)note(result.reaction);
+        else if(!firstPending&&!recoveryTimer)api('/api/v1/admin/tau/presentation',{method:'POST',body:JSON.stringify({session_id:id,state:'recovery'})}).catch(()=>{});
+      }).catch(error=>{if(startController===start)startController=null;if(error.name!=='AbortError'&&active)note(error.message||'Verlustsignal konnte nicht übertragen werden.',true)});
+    }
+    tick();
   };
   button.addEventListener('pointerdown',begin);
-  button.addEventListener('pointerup',()=>stop());
-  button.addEventListener('pointercancel',()=>stop());
-  button.addEventListener('lostpointercapture',()=>stop());
-  button.addEventListener('pointerleave',()=>stop());
-  button.addEventListener('click',async event=>{
-    event.preventDefault();
-    if(skipClick){skipClick=false;return}
-    if(event.detail===0){if(!confirm('Diese Aktion ausführen?'))return;try{await action(new AbortController().signal,()=>true)}catch(error){note(error.message,true)}return}
-    note(repeat?'Zum sofortigen Start gedrückt halten; beim Loslassen stoppt die Aktion.':`Gedrückt halten: ${delay/1000} Sekunde.`);
+  button.addEventListener('pointerup',()=>stop('release'));
+  button.addEventListener('pointercancel',()=>stop('cancel'));
+  button.addEventListener('lostpointercapture',()=>stop('cancel'));
+  button.addEventListener('pointerleave',()=>stop('cancel'));
+  button.addEventListener('click',event=>{
+    event.preventDefault();if(skipClick){skipClick=false;return}
+    if(event.detail===0){if(!confirm('Diese Aktion ausführen?'))return;try{void action(new AbortController().signal,()=>true)}catch(error){note(error.message,true)}return}
+    note(repeat?'Beim ersten Druck startet die Löschung. Halten wiederholt sie alle 3 Sekunden.':'Aktion ausführen.');
   });
 }
 

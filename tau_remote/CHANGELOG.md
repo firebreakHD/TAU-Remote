@@ -1,5 +1,12 @@
 # Änderungsverlauf · TAU Remote
 
+## 0.1.12
+
+- Ein roter Druck startet die erste Löschung und Verlustreaktion sofort. Loslassen bricht diese bereits ausgelöste erste Löschung nicht ab; es stoppt nur weitere 3-Sekunden-Wiederholungen.
+- Die Verlustdarstellung bleibt nach einem kurzen Antippen sichtbar und startet die Erholung erst nach einer Pause. Erholung führt zurück zu TAUs Rot- und Orangetönen statt in einen weißen Zustand.
+- Veraltete „Bereit“-Snapshots des wiederverbindenden Ereignisstreams dürfen eine laufende lokale Verlustreaktion nicht mehr überschreiben.
+- Der rote Fortschrittsbalken läuft pro Halteintervall erneut von null bis drei Sekunden; weitere bestätigte Löschungen steigern Zähler und Lochgröße.
+
 ## 0.1.11
 
 - Das normale TAU-Auge erhält feinere orange-goldene Orbitlinien und Lichtpunkte wie in der Filmreferenz.

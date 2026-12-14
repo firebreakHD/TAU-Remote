@@ -32,7 +32,7 @@ async def run():
             context = await browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True,
                                                has_touch=True, device_scale_factor=2)
             page = await context.new_page()
-            entries = [{"id": "one", "title": "Eintrag Eins"}, {"id": "two", "title": "Eintrag Zwei"}]
+            entries = [{"id": f"item-{i}", "title": f"Eintrag {i}", "content": "kurzer Text"} for i in range(5)]
             deletes = []
             rewards = []
             delayed_get = False
@@ -91,35 +91,54 @@ async def run():
             assert len(rewards) == 1, "green must perform one action per press, with no repeat while held"
 
             target = page.locator("#punish")
-            await target.hover()
-            await page.mouse.down()
+            # One quick press commits the immediate deletion; release must stop repeats,
+            # not cancel that first press or immediately flash the white recovery state.
+            target_box = await target.bounding_box()
+            await page.touchscreen.tap(target_box["x"] + target_box["width"] / 2,
+                                       target_box["y"] + target_box["height"] / 2)
             await page.wait_for_function("document.querySelector('#geometry').dataset.state === 'loss'", timeout=1000)
             assert await page.locator("#geometry").get_attribute("data-loss-level") == "1"
             await page.wait_for_function("document.querySelector('#status').textContent.includes('bestätigt')", timeout=1000)
+            assert len(deletes) == 1, "a tap must commit the first deletion"
+            await page.wait_for_timeout(250)
+            assert await page.locator("#geometry").get_attribute("data-state") == "loss", "release must not immediately replace the loss animation with recovery"
+            await page.wait_for_function("document.querySelector('#geometry').dataset.state === 'recover'", timeout=2500)
+            await page.wait_for_timeout(350)
+            recovered_stroke = await page.locator(".outer").evaluate("e => getComputedStyle(e).stroke")
+            assert recovered_stroke == "rgb(168, 29, 50)", f"recovery should return to TAU red, not white: {recovered_stroke}"
+            await page.wait_for_timeout(2900)
+            assert await page.locator("#geometry").get_attribute("data-state") == "standby"
+
+            # Holding the same button repeats every three seconds and deepens the hole.
+            await target.hover()
+            await page.mouse.down()
+            await page.wait_for_function("document.querySelector('#status').textContent.includes('bestätigt')", timeout=1000)
             assert await page.locator(".ring-a").evaluate("e => getComputedStyle(e).fill") == "none"
             await page.screenshot(path="/tmp/tau-remote-loss.png", full_page=True)
-            assert len(deletes) == 1, "first delete must be immediate"
+            assert len(deletes) == 2, "first deletion of a hold must be immediate"
             assert await page.locator("#delete-counter").is_hidden(), "counter must be hidden after initial deletion"
             await asyncio.sleep(3.2)
-            assert len(deletes) == 2, "second delete must occur at the three-second cadence"
+            assert len(deletes) == 3, "second delete must occur at the three-second cadence"
             assert await page.locator("#delete-counter").text_content() == "2×"
             assert await page.locator("#geometry").get_attribute("data-loss-level") == "2"
             await page.mouse.up()
+            assert await page.locator("#geometry").get_attribute("data-state") == "loss"
+            await page.wait_for_function("document.querySelector('#geometry').dataset.state === 'recover'", timeout=2500)
             assert await page.locator("#geometry").get_attribute("data-state") == "recover"
             assert await page.locator("#delete-counter").is_hidden(), "counter must clear on release"
             assert [item["state"] for item in presentations[:2]] == ["loss", "recovery"]
             await asyncio.sleep(3.2)
-            assert len(deletes) == 2, "release must stop further deletion requests"
+            assert len(deletes) == 3, "release must stop further deletion requests"
 
-            # A release while the knowledge lookup is pending must prevent the POST.
+            # Releasing during the first lookup still finishes that one authorized deletion.
             entries[:] = [{"id": f"abort-{i}", "title": "Nicht löschen", "content": "Testwissen"} for i in range(5)]
             delayed_get = True
             await target.hover()
             await page.mouse.down()
             await page.wait_for_timeout(40)
             await page.mouse.up()
-            await asyncio.sleep(1)
-            assert len(deletes) == 2, "release must cancel a pending lookup before delete"
+            await page.wait_for_function("document.querySelector('#status').textContent.includes('bestätigt')", timeout=2000)
+            assert len(deletes) == 4, "release must preserve the immediate first deletion"
             delayed_get = False
 
             # Offline, pointer cancellation, and leaving the page also cancel pending work.
@@ -135,7 +154,7 @@ async def run():
                 else:
                     await page.evaluate("window.dispatchEvent(new Event('pagehide'))")
                 await asyncio.sleep(1)
-                assert len(deletes) == 2, f"{stop_kind} must stop pending deletion"
+                assert len(deletes) == 4, f"{stop_kind} must stop pending deletion"
                 await page.mouse.up()
                 if stop_kind == "offline":
                     await context.set_offline(False)
@@ -146,7 +165,7 @@ async def run():
             button = await page.locator("#punish").bounding_box()
             assert geometry["width"] <= 370 and button["y"] + button["height"] < 768
             await page.screenshot(path="/tmp/tau-remote-desktop.png", full_page=True)
-            print(f"PASS: immediate={1}, repeated={1}, released={1}, aborts=4, deleted={len(deletes)}")
+            print(f"PASS: tap-delete=1, hold-repeat=1, progressive-hole=1, release-stop=1, aborts=3, deleted={len(deletes)}")
             print("Screenshots: /tmp/tau-remote-mobile.png /tmp/tau-remote-desktop.png")
             await browser.close()
     finally:
