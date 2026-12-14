@@ -41,6 +41,8 @@ jobs:
           assert addon['ingress'] is True and addon['ingress_port'] == 8099
           assert addon['watchdog'] == 'http://[HOST]:8099/healthz'
           assert addon['panel_title'] == 'TAU Remote'
+          assert addon['hassio_api'] is True and addon['hassio_role'] == 'default'
+          assert addon['options']['trc_ai_url'] == 'auto'
           changelog = Path('tau_remote/CHANGELOG.md').read_text()
           assert f"## {addon['version']}" in changelog
           assert (Path('tau_remote/app.py').is_file() and
@@ -51,6 +53,8 @@ jobs:
           print(f"TAU Remote {addon['version']} repository metadata is valid")
           PY
           node --check tau_remote/static/app.js
+          PYTHONPATH=. python tests/test_upstream_validation.py
+          PYTHONPATH=. python tests/test_discovery.py
       - name: Build amd64 image
         run: |
           version="$(awk '$1 == "version:" { print $2 }' tau_remote/config.yaml)"

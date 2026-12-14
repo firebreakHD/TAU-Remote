@@ -10,6 +10,7 @@ import signal
 import socket
 import ssl
 import threading
+from time import monotonic
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -21,11 +22,10 @@ STATIC = Path(__file__).with_name("static")
 OPTIONS_PATH = Path(os.environ.get("TAU_REMOTE_OPTIONS", "/data/options.json"))
 MAX_BODY = 32 * 1024
 MAX_RESPONSE = 1024 * 1024
-DEFAULT_TRC_AI_URL = "http://trc-ai-next.local.hass.io:8099"
-LEGACY_TRC_AI_URLS = {
-    "http://addon_trc_ai_next:8099": DEFAULT_TRC_AI_URL,
-    "http://addon_trc_ai:8099": "http://trc-ai.local.hass.io:8099",
-}
+DEFAULT_TRC_AI_URL = "auto"
+SUPERVISOR_INFO_URL = "http://supervisor/supervisor/info"
+LEGACY_DEV_URLS = {"http://addon_trc_ai_next:8099", "http://trc-ai-next.local.hass.io:8099"}
+LEGACY_STABLE_URLS = {"http://addon_trc_ai:8099", "http://trc-ai.local.hass.io:8099"}
 CATEGORY = re.compile(r"^[a-z][a-z0-9_-]{0,47}$")
 JOB_ID = re.compile(r"^[0-9a-fA-F-]{36}$")
 NO_REDIRECT = build_opener(type("NoRedirect", (HTTPRedirectHandler,), {
@@ -64,7 +64,7 @@ def load_options() -> dict:
         values = {}
     configured_url = str(values.get("trc_ai_url", DEFAULT_TRC_AI_URL)).strip()
     return {
-        "trc_ai_url": LEGACY_TRC_AI_URLS.get(configured_url, configured_url),
+        "trc_ai_url": configured_url,
         "trc_ai_admin_token": str(values.get("trc_ai_admin_token", "")),
     }
 
@@ -74,7 +74,12 @@ def validate_upstream(base: str) -> str:
     # YAML/chat copy-paste sometimes escapes the scheme colon (http\://).
     # Normalize only that exact leading sequence; reject other backslashes below.
     base = re.sub(r"^(https?)\\://", r"\1://", base, count=1, flags=re.IGNORECASE)
-    parsed = urlsplit(base)
+    if "\\" in base:
+        raise RemoteError(503, "upstream_configuration", "Die TRC-AI-URL enthält einen ungültigen Backslash.")
+    try:
+        parsed = urlsplit(base)
+    except ValueError as exc:
+        raise RemoteError(503, "upstream_configuration", "Die TRC-AI-URL ist ungültig.") from exc
     if (parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username
             or parsed.password or parsed.query or parsed.fragment):
         raise RemoteError(503, "upstream_configuration", "TRC-AI-URL muss eine HTTP(S)-Basisadresse ohne Zugangsdaten sein.")
@@ -83,6 +88,47 @@ def validate_upstream(base: str) -> str:
     except ValueError as exc:
         raise RemoteError(503, "upstream_configuration", "Der Port der TRC-AI-URL ist ungültig.") from exc
     return urlunsplit((parsed.scheme, parsed.netloc, parsed.path.rstrip("/"), "", ""))
+
+
+def discovery_targets(base: str) -> tuple[str, ...]:
+    if base.strip().lower() == "auto":
+        return ("trc_ai_next", "trc_ai")
+    normalized = validate_upstream(base).lower()
+    if normalized in LEGACY_DEV_URLS:
+        return ("trc_ai_next",)
+    if normalized in LEGACY_STABLE_URLS:
+        return ("trc_ai",)
+    return ()
+
+
+def discover_upstream(targets: tuple[str, ...]) -> str:
+    """Read installed app slugs with Supervisor's default, read-only info role."""
+    token = os.environ.get("SUPERVISOR_TOKEN", "")
+    if not token:
+        raise RemoteError(503, "supervisor_token_missing", "Die automatische TRC-Erkennung benötigt die aktualisierte TAU-Remote-App mit Supervisor-API-Zugriff. Alternativ eine vollständige TRC-URL eintragen.")
+    request = Request(SUPERVISOR_INFO_URL, headers={"Authorization": "Bearer " + token,
+                                                   "Accept": "application/json"})
+    try:
+        with NO_REDIRECT.open(request, timeout=5) as response:
+            raw = response.read(MAX_RESPONSE + 1)
+            if len(raw) > MAX_RESPONSE or response.headers.get_content_type() != "application/json":
+                raise ValueError("invalid Supervisor response")
+            payload = json.loads(raw)
+        addons = payload.get("data", {}).get("addons")
+        if payload.get("result") != "ok" or not isinstance(addons, list):
+            raise ValueError("installed app list missing")
+    except (HTTPError, URLError, OSError, ValueError, TypeError, AttributeError) as exc:
+        raise RemoteError(503, "supervisor_discovery_failed", "Der Supervisor konnte die installierte TRC-App nicht ermitteln. Die Remote benötigt hassio_api und die Rolle default; alternativ eine vollständige TRC-URL eintragen.") from exc
+    for target in targets:
+        slugs = {item.get("slug") for item in addons if isinstance(item, dict)
+                 and isinstance(item.get("slug"), str) and item["slug"].endswith("_" + target)
+                 and re.fullmatch(r"[a-z0-9][a-z0-9_]{0,62}", item["slug"])}
+        if len(slugs) > 1:
+            raise RemoteError(503, "upstream_ambiguous", "Mehrere passende TRC-Installationen wurden gefunden. Trage die vollständige interne URL der gewünschten Installation in trc_ai_url ein.")
+        if slugs:
+            slug = next(iter(slugs))
+            return f"http://{slug.replace('_', '-')}.local.hass.io:8099"
+    raise RemoteError(503, "upstream_not_installed", "Der Supervisor meldet keine passende installierte TRC-App. Prüfe die TRC-Installation oder trage ihre vollständige URL ein.")
 
 
 def ingress_relative_path(handler: BaseHTTPRequestHandler) -> tuple[str, str]:
@@ -204,8 +250,9 @@ class RemoteHandler(BaseHTTPRequestHandler):
 
     def stream_events(self, api_path: str, api_query: str):
         """Pass only the allow-listed TRC event stream through, without buffering it."""
-        base = validate_upstream(self.server.options.get("trc_ai_url", ""))
-        token = self.server.options.get("trc_ai_admin_token", "")
+        options = self.server.upstream_options()
+        base = validate_upstream(options.get("trc_ai_url", ""))
+        token = options.get("trc_ai_admin_token", "")
         if not token:
             raise RemoteError(503, "admin_token_missing", "Der administrative TRC-AI-Token fehlt in der Add-on-Konfiguration.")
         url = base + api_path + ("?" + api_query if api_query else "")
@@ -267,7 +314,7 @@ class RemoteHandler(BaseHTTPRequestHandler):
             api_path, api_query = api_route("GET", path, query)
             if api_path.endswith("/events/stream"):
                 return self.stream_events(api_path, api_query)
-            status, data = upstream_request(self.server.options, "GET", api_path, api_query, None)
+            status, data = upstream_request(self.server.upstream_options(), "GET", api_path, api_query, None)
             self.send_bytes(status, data, "application/json; charset=utf-8")
         except RemoteError as error:
             self.send_error_json(error)
@@ -303,7 +350,7 @@ class RemoteHandler(BaseHTTPRequestHandler):
                 raise RemoteError(400, "invalid_json", "Die Anfrage enthält ungültiges JSON.") from exc
             if not isinstance(parsed, dict):
                 raise RemoteError(400, "invalid_json_object", "Die Anfrage muss ein JSON-Objekt enthalten.")
-            status, data = upstream_request(self.server.options, method, api_path, api_query, body)
+            status, data = upstream_request(self.server.upstream_options(), method, api_path, api_query, body)
             self.send_bytes(status, data, "application/json; charset=utf-8")
         except RemoteError as error:
             self.send_error_json(error)
@@ -317,7 +364,30 @@ class RemoteServer(ThreadingHTTPServer):
 
     def __init__(self, address, options):
         self.options = options
+        self._discovery_lock = threading.Lock()
+        self._resolved_until = 0
+        self._resolved_url = ""
+        self._discovery_error = None
         super().__init__(address, RemoteHandler)
+
+    def upstream_options(self):
+        if not self.options.get("trc_ai_admin_token"):
+            raise RemoteError(503, "admin_token_missing", "Der administrative TRC-AI-Token fehlt in der Add-on-Konfiguration.")
+        targets = discovery_targets(self.options.get("trc_ai_url", ""))
+        if not targets:
+            return self.options
+        with self._discovery_lock:
+            if monotonic() >= self._resolved_until:
+                try:
+                    self._resolved_url = discover_upstream(targets)
+                    self._discovery_error = None
+                    self._resolved_until = monotonic() + 60
+                except RemoteError as error:
+                    self._discovery_error = (error.status, error.code, error.message)
+                    self._resolved_until = monotonic() + 5
+            if self._discovery_error:
+                raise RemoteError(*self._discovery_error)
+            return {**self.options, "trc_ai_url": self._resolved_url}
 
 
 def create_server(options: dict | None = None, host: str = "127.0.0.1", port: int = 8099) -> RemoteServer:

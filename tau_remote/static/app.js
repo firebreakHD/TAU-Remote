@@ -13,10 +13,10 @@ async function api(path,options={}){
     const code=data?.error?.code;
     let message=data?.error?.message||'';
     if(code==='upstream_unavailable')message='TRC-AI ist nicht erreichbar. Prüfe, ob die TRC-AI-DEV-Instanz läuft und die Adresse samt internem Port 8099 stimmt.';
-    else if(code==='upstream_dns_error')message='Der TRC-AI-Hostname konnte nicht aufgelöst werden. Prüfe den Supervisor-Namen trc-ai-next.local.hass.io.';
+    else if(code==='upstream_dns_error')message='Der TRC-AI-Hostname konnte nicht aufgelöst werden. Verwende auto oder die vollständige Add-on-Kennung samt Repository-Präfix als internen Hostnamen.';
     else if(code==='upstream_tls_error')message='TRC-AI antwortet, aber die HTTPS-TLS-Prüfung schlägt fehl. Prüfe Reverse-Proxy und Zertifikat.';
     else if(code==='upstream_connection_error')message='Die TRC-AI-Verbindung konnte nicht geprüft werden. Prüfe URL, Port, DNS und TLS.';
-    else if(code==='upstream_configuration')message='Die TRC-AI-Adresse in der Remote-Konfiguration ist ungültig. Verwende http://trc-ai-next.local.hass.io:8099 (ohne Backslash).';
+    else if(code==='upstream_configuration')message='Die TRC-AI-Adresse in der Remote-Konfiguration ist ungültig. Verwende auto oder eine vollständige HTTP(S)-URL ohne Backslash.';
     else if(code==='admin_token_missing')message='Der TRC-AI-Admin-Token fehlt in der TAU-Remote-Konfiguration.';
     else if(res.status===401||res.status===403)message='TRC-AI antwortet, lehnt aber den Admin-Token ab. Kopiere in TAU Remote den admin_token aus der TRC-AI-DEV-Konfiguration.';
     else if(res.status===404)message='TRC-AI antwortet, aber die angeforderte API-Route wurde nicht gefunden. Prüfe, ob TRC-AI DEV aktualisiert ist.';

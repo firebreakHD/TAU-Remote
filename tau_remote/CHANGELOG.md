@@ -1,5 +1,12 @@
 # Änderungsverlauf · TAU Remote
 
+## 0.1.15
+
+- `trc_ai_url: auto` erkennt die tatsächlich installierte TRC-App über die lesende Supervisor-Info-API. Der interne DNS-Name enthält dadurch die vollständige Add-on-Kennung einschließlich Repository-Präfix.
+- Die unvollständigen alten Standardadressen nutzen dieselbe Erkennung. Manuelle vollständige URLs bleiben erhalten; mehrere passende DEV-Installationen werden als Konfigurationskonflikt gemeldet.
+- Die Remote verwendet ausschließlich die Supervisor-Rolle `default`, ohne Manager-/Adminrolle, Host-Mounts oder Docker-Socket. Die Erkennung wird zwischengespeichert und der Supervisor-Token bleibt auf dem Server.
+- Fünf URL-/Fehlerprüfungen und neun Supervisor-Protokolltests sichern Erkennung, Mehrdeutigkeit, Token-Trennung, Caching und Fehlermeldungen ab.
+
 ## 0.1.14
 
 - Der Live-Ereignisstream bleibt innerhalb des Home-Assistant-Ingress-Pfads. Er wird nicht mehr versehentlich an die Home-Assistant-Root-API geschickt.
