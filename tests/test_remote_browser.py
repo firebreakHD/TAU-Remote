@@ -140,17 +140,30 @@ async def run():
             await page.wait_for_timeout(2900)
             assert await page.locator("#geometry").get_attribute("data-state") == "standby"
 
+            # Also exercise the native touch listeners directly. Some HA/iOS
+            # webviews dispatch Touch Events without a usable Pointer Event.
+            entries[:] = [{"id": "native-touch", "title": "Touch-Testwissen", "content": "Testeintrag"}]
+            before_native_touch = len(deletes)
+            await target.evaluate("el => el.dispatchEvent(new Event('touchstart', {bubbles:true, cancelable:true}))")
+            await page.wait_for_function("document.querySelector('#status').textContent.includes('Bestrafung gestartet')")
+            await target.evaluate("el => el.dispatchEvent(new Event('touchend', {bubbles:true, cancelable:true}))")
+            await page.wait_for_function("document.querySelector('#status').textContent.includes('bestätigt')", timeout=1500)
+            assert len(deletes) == before_native_touch + 1, "native touchstart must immediately delete one item"
+            await page.wait_for_function("document.querySelector('#geometry').dataset.state === 'recover'")
+            await page.wait_for_timeout(3000)
+
             # Holding the same button repeats every three seconds and deepens the hole.
+            entries[:] = [{"id": f"hold-{i}", "title": f"Halte-Test {i}", "content": "Testwissen"} for i in range(5)]
             await target.hover()
             await page.mouse.down()
             await page.wait_for_function("document.querySelector('#status').textContent.includes('bestätigt')", timeout=1000)
             assert await page.locator(".ring-a").evaluate("e => getComputedStyle(e).fill") == "none"
             await page.screenshot(path="/tmp/tau-remote-loss.png", full_page=True)
-            assert len(deletes) == 2, "first deletion of a hold must be immediate"
+            assert len(deletes) == 3, "first deletion of a hold must be immediate"
             assert await page.locator("#delete-counter").is_hidden(), "counter must be hidden after initial deletion"
             await page.wait_for_function("document.querySelector('#delete-counter').textContent === '2×'", timeout=4500)
-            assert len(deletes) == 3, "second delete must occur at the three-second cadence"
-            assert 2.7 <= delete_times[2] - delete_times[1] <= 4.3, delete_times
+            assert len(deletes) == 4, "second delete must occur at the three-second cadence"
+            assert 2.7 <= delete_times[3] - delete_times[2] <= 4.3, delete_times
             assert await page.locator("#delete-counter").text_content() == "2×"
             assert await page.locator("#geometry").get_attribute("data-loss-level") == "2"
             await page.mouse.up()
@@ -160,7 +173,7 @@ async def run():
             assert await page.locator("#delete-counter").is_hidden(), "counter must clear on release"
             assert [item["state"] for item in presentations[:2]] == ["loss", "recovery"]
             await asyncio.sleep(3.2)
-            assert len(deletes) == 3, "release must stop further deletion requests"
+            assert len(deletes) == 4, "release must stop further deletion requests"
 
             # Releasing during the first lookup still finishes that one authorized deletion.
             entries[:] = [{"id": f"abort-{i}", "title": "Nicht löschen", "content": "Testwissen"} for i in range(5)]
@@ -170,7 +183,7 @@ async def run():
             await page.wait_for_timeout(40)
             await page.mouse.up()
             await page.wait_for_function("document.querySelector('#status').textContent.includes('bestätigt')", timeout=2000)
-            assert len(deletes) == 4, "release must preserve the immediate first deletion"
+            assert len(deletes) == 5, "release must preserve the immediate first deletion"
             delayed_get = False
 
             # Offline, pointer cancellation, and leaving the page also cancel pending work.
@@ -186,7 +199,7 @@ async def run():
                 else:
                     await page.evaluate("window.dispatchEvent(new Event('pagehide'))")
                 await asyncio.sleep(1)
-                assert len(deletes) == 4, f"{stop_kind} must stop pending deletion"
+                assert len(deletes) == 5, f"{stop_kind} must stop pending deletion"
                 await page.mouse.up()
                 if stop_kind == "offline":
                     await context.set_offline(False)
