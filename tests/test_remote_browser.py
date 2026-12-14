@@ -82,6 +82,11 @@ async def run():
                     if delayed_get:
                         await asyncio.sleep(.8)
                     await route.fulfill(json={"entries": list(entries), "count": len(entries)})
+                elif path.endswith("/knowledge") and request.method == "POST":
+                    body = request.post_data_json
+                    entries.append({"id": f"sample-{len(entries)}", "title": body["title"],
+                                    "content": body["content"]})
+                    await route.fulfill(status=201, json={"granted": True, "id": entries[-1]["id"]})
                 elif path.endswith("/knowledge/delete"):
                     body = request.post_data_json
                     deletes.append(body)

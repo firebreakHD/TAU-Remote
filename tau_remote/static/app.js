@@ -135,6 +135,7 @@ function bindHold(button,{delay,repeat,action}){
     const commitFirst=repeat&&firstPending&&reason==='release';
     if(controller&&!commitFirst){controller.abort();controller=null}
     if(startController&&reason!=='release'){startController.abort();startController=null}
+    if(repeat&&counter){counter.hidden=true;counter.textContent=''}
     button.classList.remove('holding');button.classList.add('recovering');resetProgress(delay);
     if(repeat&&!firstPending)scheduleRecovery(reason==='release'?1300:350);
     if(reason==='offline')note('Verbindung verloren. Weitere Aktionen sofort gestoppt.',true);
@@ -167,7 +168,7 @@ function bindHold(button,{delay,repeat,action}){
   };
   const begin=event=>{
     if(active||(event.button!==undefined&&event.button!==0))return;
-    if(event.cancelable)event.preventDefault();active=true;steps=0;firstPending=repeat;skipClick=true;pointerId=event.pointerId;
+    active=true;steps=0;firstPending=repeat;skipClick=true;pointerId=event.pointerId;
     clearTimeout(recoveryTimer);recoveryTimer=null;button.classList.remove('recovering');
     localRecoveryActive=false;clearTimeout(recoveryProtectionTimer);
     if(repeat)localLossActive=true;
@@ -176,13 +177,13 @@ function bindHold(button,{delay,repeat,action}){
     if(repeat){
       lossCount=0;gestureLossLevel=0;if(counter){counter.hidden=true;counter.textContent=''}
       resetProgress(delay);button.classList.add('holding');gestureId=crypto.randomUUID();
-      animate('loss','simuliertes Verlustsignal',1);note('Nein … Löschung läuft. Simuliertes Verlustsignal.');
+      animate('loss','simuliertes Verlustsignal',1);note('Bestrafung gestartet · erste Löschung läuft.');
       const id=gestureId;startController=new AbortController();const start=startController;
       api('/api/v1/admin/tau/presentation',{method:'POST',body:JSON.stringify({session_id:id,state:'loss'}),signal:start.signal}).then(result=>{
         if(startController===start)startController=null;
         if(active&&result.reaction)note(result.reaction);
         else if(!firstPending&&!recoveryTimer)api('/api/v1/admin/tau/presentation',{method:'POST',body:JSON.stringify({session_id:id,state:'recovery'})}).catch(()=>{});
-      }).catch(error=>{if(startController===start)startController=null;if(error.name!=='AbortError'&&active)note(error.message||'Verlustsignal konnte nicht übertragen werden.',true)});
+      }).catch(error=>{if(startController===start)startController=null;if(error.name!=='AbortError')note(error.message||'Verlustsignal konnte nicht übertragen werden.',true)});
     }
     tick();
   };

@@ -1,5 +1,11 @@
 # Änderungsverlauf · TAU Remote
 
+## 0.1.21
+
+- Pointer- und Touch-Start verhindern den nativen Klick nicht mehr; die Touch-Ereignisse starten die Aktion direkt.
+- Nicht-abgebrochene Fehler beim Übertragen der Verlustreaktion bleiben auch nach kurzem Antippen sichtbar.
+- Die Fortschrittskontur ist leicht transparent orange statt rot.
+
 ## 0.1.20
 
 - Roter Knopf reagiert auf Pointer- und native Touch-Ereignisse; der Klickpfad bleibt als Rückfall erhalten und löst den ersten Druck nur einmal aus.
