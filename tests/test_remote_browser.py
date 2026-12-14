@@ -37,12 +37,16 @@ async def run():
             rewards = []
             delayed_get = False
             presentations = []
+            connection_response = {"status": "ok", "version": "0.5.18"}
 
             async def backend(route):
-                nonlocal delayed_get
+                nonlocal delayed_get, connection_response
                 request = route.request
                 path = request.url.split("?", 1)[0]
-                if path.endswith("/events"):
+                if path.endswith("/system/status"):
+                    await route.fulfill(status=connection_response.get("http_status", 200),
+                                        json=connection_response.get("body", connection_response))
+                elif path.endswith("/events"):
                     await route.fulfill(json={"events": []})
                 elif path.endswith("/events/stream"):
                     await route.fulfill(status=200, content_type="text/event-stream",
@@ -72,6 +76,7 @@ async def run():
             await page.route("**/api/v1/**", backend)
             await page.goto(url)
             await page.locator("#geometry").wait_for()
+            await page.get_by_role("status").filter(has_text="TRC-AI verbunden").wait_for()
 
             geometry = await page.locator("#geometry").bounding_box()
             button = await page.locator("#punish").bounding_box()
@@ -165,6 +170,29 @@ async def run():
             button = await page.locator("#punish").bounding_box()
             assert geometry["width"] <= 370 and button["y"] + button["height"] < 768
             await page.screenshot(path="/tmp/tau-remote-desktop.png", full_page=True)
+
+            # A rejected credential is a backend response, not an unreachable instance.
+            connection_response = {"http_status": 401,
+                                  "body": {"error": {"code": "unauthorized", "message": "Token ungültig"}}}
+            await page.reload()
+            await page.locator("#geometry").wait_for()
+            await page.get_by_role("status").filter(has_text="TRC-AI antwortet, lehnt aber den Admin-Token ab").wait_for()
+            assert "nicht erreichbar" not in (await page.locator("#status").text_content()).lower()
+
+            connection_response = {"http_status": 502,
+                                  "body": {"error": {"code": "upstream_tls_error",
+                                                     "message": "TLS-Prüfung fehlgeschlagen"}}}
+            await page.reload()
+            await page.locator("#geometry").wait_for()
+            await page.get_by_role("status").filter(has_text="TRC-AI antwortet, aber die HTTPS-TLS-Prüfung schlägt fehl").wait_for()
+            assert "nicht erreichbar" not in (await page.locator("#status").text_content()).lower()
+
+            connection_response = {"http_status": 502,
+                                  "body": {"error": {"code": "upstream_unavailable",
+                                                     "message": "Verbindung unterbrochen"}}}
+            await page.reload()
+            await page.locator("#geometry").wait_for()
+            await page.get_by_role("status").filter(has_text="TRC-AI ist nicht erreichbar").wait_for()
             print(f"PASS: tap-delete=1, hold-repeat=1, progressive-hole=1, release-stop=1, aborts=3, deleted={len(deletes)}")
             print("Screenshots: /tmp/tau-remote-mobile.png /tmp/tau-remote-desktop.png")
             await browser.close()

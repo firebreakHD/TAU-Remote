@@ -1,5 +1,12 @@
 # Änderungsverlauf · TAU Remote
 
+## 0.1.13
+
+- Die Startanzeige prüft jetzt die echte Verbindung über TRC-AI `system/status` und zeigt die erreichte DEV-Version.
+- Fehler unterscheiden unerreichbare TRC-AI-Dienste von DNS-, TLS-, URL-, Token- und API-Problemen.
+- Eine beim Kopieren versehentlich maskierte Schema-Adresse wird beim Validieren korrigiert.
+- Ein verspäteter Standby-Ereignisstream kann eine gerade laufende lokale Erholungsanimation nicht mehr abbrechen.
+
 ## 0.1.12
 
 - Ein roter Druck startet die erste Löschung und Verlustreaktion sofort. Loslassen bricht diese bereits ausgelöste erste Löschung nicht ab; es stoppt nur weitere 3-Sekunden-Wiederholungen.

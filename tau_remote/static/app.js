@@ -1,6 +1,6 @@
 const $=s=>document.querySelector(s);
 const status=$('#status');
-let seenEvents=null,visualTimer=null,lossCount=0,gestureLossLevel=0,eventCursor=0,eventController=null,localLossActive=false;
+let seenEvents=null,visualTimer=null,recoveryProtectionTimer=null,lossCount=0,gestureLossLevel=0,eventCursor=0,eventController=null,localLossActive=false,localRecoveryActive=false;
 const stopHandlers=[];
 const counter=$('#delete-counter');
 
@@ -9,7 +9,20 @@ async function api(path,options={}){
   const target=new URL(path.replace(/^\/+/,''),document.baseURI);
   const res=await fetch(target,{...options,headers,cache:'no-store',credentials:'same-origin'});
   let data={};try{data=await res.json()}catch{}
-  if(!res.ok)throw Error(data?.error?.message||`Backendfehler (${res.status})`);
+  if(!res.ok){
+    const code=data?.error?.code;
+    let message=data?.error?.message||'';
+    if(code==='upstream_unavailable')message='TRC-AI ist nicht erreichbar. Prüfe, ob die TRC-AI-DEV-Instanz läuft und die Adresse samt internem Port 8099 stimmt.';
+    else if(code==='upstream_dns_error')message='Der TRC-AI-Hostname konnte nicht aufgelöst werden. Prüfe den Supervisor-Namen trc-ai-next.local.hass.io.';
+    else if(code==='upstream_tls_error')message='TRC-AI antwortet, aber die HTTPS-TLS-Prüfung schlägt fehl. Prüfe Reverse-Proxy und Zertifikat.';
+    else if(code==='upstream_connection_error')message='Die TRC-AI-Verbindung konnte nicht geprüft werden. Prüfe URL, Port, DNS und TLS.';
+    else if(code==='upstream_configuration')message='Die TRC-AI-Adresse in der Remote-Konfiguration ist ungültig. Verwende http://trc-ai-next.local.hass.io:8099 (ohne Backslash).';
+    else if(code==='admin_token_missing')message='Der TRC-AI-Admin-Token fehlt in der TAU-Remote-Konfiguration.';
+    else if(res.status===401||res.status===403)message='TRC-AI antwortet, lehnt aber den Admin-Token ab. Kopiere in TAU Remote den admin_token aus der TRC-AI-DEV-Konfiguration.';
+    else if(res.status===404)message='TRC-AI antwortet, aber die angeforderte API-Route wurde nicht gefunden. Prüfe, ob TRC-AI DEV aktualisiert ist.';
+    else if(!message)message=`TRC-AI hat geantwortet, meldet aber HTTP ${res.status}.`;
+    throw Object.assign(Error(message||`TRC-AI hat mit HTTP ${res.status} geantwortet.`),{status:res.status,code});
+  }
   return data;
 }
 function note(message,error=false){status.textContent=message;status.classList.toggle('error',error)}
@@ -30,6 +43,7 @@ function showSharedEvent(data){
   const currentLevel=Number($('#geometry').dataset.lossLevel||0);
   if(localLossActive&&['standby','recover'].includes(visual))return;
   if(localLossActive&&visual==='loss'&&Number(data.intensity||1)<currentLevel)return;
+  if(localRecoveryActive&&['standby','loss'].includes(visual))return;
   animate(visual,data.reaction||({standby:'Bereit',recovery:'Erholung'})[state]||'TAU',data.intensity||1);
   if(data.reaction)note(data.reaction);
 }
@@ -86,6 +100,8 @@ function bindHold(button,{delay,repeat,action}){
   const finishRecovery=()=>{
     recoveryTimer=null;if(active||firstPending)return;
     localLossActive=false;
+    localRecoveryActive=true;clearTimeout(recoveryProtectionTimer);
+    recoveryProtectionTimer=setTimeout(()=>{localRecoveryActive=false},3200);
     if(repeat&&gestureId){const id=gestureId;gestureId=null;api('/api/v1/admin/tau/presentation',{method:'POST',body:JSON.stringify({session_id:id,state:'recovery'})}).catch(()=>{})}
     if(repeat)animate('recover','Erholung');
     setTimeout(()=>button.classList.remove('recovering'),700);
@@ -133,6 +149,7 @@ function bindHold(button,{delay,repeat,action}){
     if(active||(event.button!==undefined&&event.button!==0))return;
     event.preventDefault();active=true;steps=0;firstPending=repeat;skipClick=true;pointerId=event.pointerId;
     clearTimeout(recoveryTimer);recoveryTimer=null;button.classList.remove('recovering');
+    localRecoveryActive=false;clearTimeout(recoveryProtectionTimer);
     if(repeat)localLossActive=true;
     if(repeat&&gestureId){const prior=gestureId;gestureId=null;api('/api/v1/admin/tau/presentation',{method:'POST',body:JSON.stringify({session_id:prior,state:'recovery'})}).catch(()=>{})}
     try{button.setPointerCapture(event.pointerId)}catch{}
@@ -197,7 +214,14 @@ function bindPress(button,action){
 
 bindPress($('#reward'),reward);
 bindHold($('#punish'),{delay:3000,repeat:true,action:punishOne});
-checkNewData().catch(()=>{});subscribeEvents();
+async function checkConnection(){
+  note('Verbindung zu TRC-AI wird geprüft …');
+  try{
+    const data=await api('/api/v1/system/status');
+    note(data?.status==='ok'?`TRC-AI verbunden · ${data.version||'bereit'}`:'TRC-AI antwortet.');
+  }catch(error){note(error.message||'Verbindung konnte nicht geprüft werden.',true)}
+}
+checkConnection().then(()=>checkNewData().catch(()=>{}));subscribeEvents();
 window.addEventListener('pagehide',()=>eventController?.abort());
 window.addEventListener('offline',()=>stopHandlers.forEach(stop=>stop('offline')));
 window.addEventListener('pagehide',()=>stopHandlers.forEach(stop=>stop('hidden')));

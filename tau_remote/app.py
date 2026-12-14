@@ -1,11 +1,14 @@
 """Small, same-origin authenticated proxy and PWA for the existing TRC-AI API."""
 from __future__ import annotations
 
+import errno
 import json
 import html
 import os
 import re
 import signal
+import socket
+import ssl
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -38,6 +41,22 @@ class RemoteError(Exception):
         self.message = message
 
 
+def upstream_failure(error: Exception) -> RemoteError:
+    """Describe DNS, TLS, and transport failures without mislabeling backend responses."""
+    reason = error.reason if isinstance(error, URLError) else error
+    if isinstance(reason, ssl.SSLError):
+        return RemoteError(502, "upstream_tls_error", "Die TRC-AI-Adresse antwortet, aber der HTTPS-TLS-Handshake oder das Zertifikat ist fehlgeschlagen.")
+    if isinstance(reason, socket.gaierror):
+        return RemoteError(502, "upstream_dns_error", "Der TRC-AI-Hostname konnte vom TAU-Remote-Container nicht aufgelöst werden. Prüfe den Supervisor-DNS-Namen.")
+    if isinstance(reason, (TimeoutError, socket.timeout, ConnectionError)):
+        return RemoteError(502, "upstream_unavailable", "TRC-AI ist nicht erreichbar: Verbindung abgelehnt, unterbrochen oder Zeitlimit überschritten.")
+    if isinstance(reason, OSError) and reason.errno in {
+        errno.ECONNREFUSED, errno.ECONNRESET, errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ETIMEDOUT,
+    }:
+        return RemoteError(502, "upstream_unavailable", "TRC-AI ist nicht erreichbar: Verbindung abgelehnt, unterbrochen oder Zeitlimit überschritten.")
+    return RemoteError(502, "upstream_connection_error", "Die TRC-AI-Verbindung konnte nicht geprüft werden. Prüfe URL, Port, DNS und TLS-Einstellungen.")
+
+
 def load_options() -> dict:
     try:
         values = json.loads(OPTIONS_PATH.read_text())
@@ -51,6 +70,10 @@ def load_options() -> dict:
 
 
 def validate_upstream(base: str) -> str:
+    base = str(base).strip()
+    # YAML/chat copy-paste sometimes escapes the scheme colon (http\://).
+    # Normalize only that exact leading sequence; reject other backslashes below.
+    base = re.sub(r"^(https?)\\://", r"\1://", base, count=1, flags=re.IGNORECASE)
     parsed = urlsplit(base)
     if (parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username
             or parsed.password or parsed.query or parsed.fragment):
@@ -151,7 +174,7 @@ def upstream_request(options: dict, method: str, path: str, query: str, body: by
             return exc.code, data
         raise RemoteError(502, "upstream_invalid_response", "TRC-AI hat eine ungültige Fehlerantwort geliefert.") from None
     except (URLError, TimeoutError, OSError) as exc:
-        raise RemoteError(502, "upstream_unavailable", "TRC-AI ist unter der konfigurierten Adresse nicht erreichbar.") from exc
+        raise upstream_failure(exc) from exc
 
 
 class RemoteHandler(BaseHTTPRequestHandler):
@@ -197,7 +220,7 @@ class RemoteHandler(BaseHTTPRequestHandler):
                 return
             raise RemoteError(502, "upstream_stream_failed", "Der TAU-Ereignisstream ist nicht verfügbar.") from None
         except (URLError, TimeoutError, OSError) as exc:
-            raise RemoteError(502, "upstream_unavailable", "TRC-AI ist unter der konfigurierten Adresse nicht erreichbar.") from exc
+            raise upstream_failure(exc) from exc
         with upstream:
             if upstream.headers.get_content_type() != "text/event-stream":
                 raise RemoteError(502, "upstream_invalid_stream", "TRC-AI hat keinen Ereignisstream geliefert.")
