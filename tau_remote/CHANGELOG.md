@@ -1,5 +1,9 @@
 # Änderungsverlauf · TAU Remote
 
+## 0.1.17
+
+- JavaScript und Stylesheet verwenden beide den neuen Versionspfad; die PWA erhält außerdem eine neue Cache-Kennung und lädt die aktuelle Bedienlogik.
+
 ## 0.1.16
 
 - Der rote Knopf startet sofort mit visueller und textlicher Reaktion und der ersten Löschanfrage.
