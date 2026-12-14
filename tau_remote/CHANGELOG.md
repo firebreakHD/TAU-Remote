@@ -14,7 +14,7 @@
 
 ## 0.1.13
 
-- Die Startanzeige prüft jetzt die echte Verbindung über TRC-AI `system/status` und zeigt die erreichte DEV-Version.
+- Die Startanzeige prüft jetzt die echte Verbindung über TRC-AI `system/status` und zeigt dessen Backend-API-Version.
 - Fehler unterscheiden unerreichbare TRC-AI-Dienste von DNS-, TLS-, URL-, Token- und API-Problemen.
 - Eine beim Kopieren versehentlich maskierte Schema-Adresse wird beim Validieren korrigiert.
 - Ein verspäteter Standby-Ereignisstream kann eine gerade laufende lokale Erholungsanimation nicht mehr abbrechen.

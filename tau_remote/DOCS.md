@@ -22,6 +22,8 @@ If TRC-AI’s optional host-port mapping is `8091`, leave `trc_ai_url: auto`; in
 
 Use an authenticated Home Assistant ingress session. If Home Assistant is accessed remotely, use its normal HTTPS configuration. Do not publish the TRC-AI API over plain HTTP to the public Internet.
 
+The number in the connected status is currently TRC's backend API/package version (`0.7.0`), not the separate DEV add-on release number. Read the installed add-on version (for example `0.5.20`) on the Home Assistant app information page.
+
 ## Backend features not implemented yet
 
 The current TRC-AI backend does not provide a knowledge-budget grant, point deduction/punishment API, or a running Dream worker. TAU Remote does not present these as working controls. Missing resource measurements remain missing instead of being shown as healthy.
