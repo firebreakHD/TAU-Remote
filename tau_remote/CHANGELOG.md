@@ -1,5 +1,12 @@
 # Änderungsverlauf · TAU Remote
 
+## 0.1.6
+
+- Fernbedienung auf zwei große Haltebuttons reduziert: grün Belohnen, rot Bestrafen.
+- Grün speichert einen bestätigten Admin-Belohnungseintrag und setzt den simulierten Zustand auf zufrieden.
+- Rot löscht alle drei Sekunden genau einen Reward-Wissen-Eintrag; Loslassen stoppt die Löschung.
+- Ereignisse für neue Wissensdaten lösen die grüne Dreiecksanimation aus.
+
 ## 0.1.5
 
 - Das Add-on führt seine Update-Historie direkt im von Home Assistant erwarteten `tau_remote/CHANGELOG.md`.

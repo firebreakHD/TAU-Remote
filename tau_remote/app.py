@@ -97,6 +97,7 @@ def api_route(method: str, path: str, query: str) -> tuple[str, str]:
             return path, urlencode({"limit": limit_text})
         return path, ""
     if method == "POST" and path in {
+        "/api/v1/admin/tau/reward",
         "/api/v1/admin/tau/knowledge",
         "/api/v1/admin/tau/knowledge/delete",
     }:

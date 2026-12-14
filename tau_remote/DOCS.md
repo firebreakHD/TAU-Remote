@@ -10,7 +10,9 @@ The proxy allows only the TAU state, knowledge, events, jobs, system status and 
 
 ## Data and privacy
 
-TAU Remote stores no independent chat history, memory, or knowledge database. It forwards authorized requests to the configured TRC-AI backend. Reward-knowledge deletion requires a 3-second press-and-hold for each entry, stops on release, and records an audit reason; TRC-AI remains responsible for deletion and restore tombstones.
+TAU Remote stores no independent chat history, memory, or knowledge database. It forwards authorized requests to the configured TRC-AI backend. Its green hold button writes one persistent administrator reward event. Its red hold button deletes one Reward-Wissen item every three seconds and stops on release; TRC-AI writes an audit reason and retains deletion tombstones.
+
+The default backend address `http://addon_trc_ai_next:8099` is Supervisor's internal add-on DNS alias plus TRC-AI DEV's internal listener port. It is not a host port. Another add-on such as Nextcloud can use host or container port 8099 in its own network namespace without conflicting with this connection. For TRC-AI Stable, the default alias is `http://addon_trc_ai:8099`.
 
 Use an authenticated Home Assistant ingress session. If Home Assistant is accessed remotely, use its normal HTTPS configuration. Do not publish the TRC-AI API over plain HTTP to the public Internet.
 

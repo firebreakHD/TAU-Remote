@@ -45,6 +45,9 @@ jobs:
           assert f"## {addon['version']}" in changelog
           assert (Path('tau_remote/app.py').is_file() and
                   Path('tau_remote/static/index.html').is_file())
+          page = Path('tau_remote/static/index.html').read_text()
+          assert 'id="reward"' in page and 'id="punish"' in page
+          assert 'id="grant"' not in page and 'id="search"' not in page
           print(f"TAU Remote {addon['version']} repository metadata is valid")
           PY
           node --check tau_remote/static/app.js

@@ -21,10 +21,6 @@ The add-on uses Home Assistant Ingress and does not expose a host port, mount HA
 
 ## Functions and current limits
 
-- Show live TAU state, motivation, jobs, events and available resource measurements.
-- Grant, search and delete Reward-Wissen through the TRC-AI API. Grant requires a press-and-hold. Holding a red delete control removes one entry after 3 seconds and one more every additional 3 seconds; releasing stops it. Each deletion records an audit reason.
-- Animate the TAU triangle on newly received knowledge (green) and confirmed reward-memory deletion (red). These are simulated visual state signals, not claims of actual feelings. Red only deletes selected Reward-Wissen; it does not change protected memories or invent a points penalty.
-- Pause or resume the stored autonomy flag, update the Dream Mode flag and cancel eligible jobs.
-- Install as a responsive Home Assistant Ingress page and add it to an iPhone home screen as a PWA.
+TAU Remote is a single screen with two hold controls: green **Belohnen** records a persistent administrator reward event; red **Bestrafen** deletes one Reward-Wissen entry every three seconds until release. Confirmed events animate the triangle and display a short text response. The emotional animation is simulated. Red only removes Reward-Wissen and cannot change protected memories or administrative permissions.
 
-The backend currently does not implement a knowledge-budget grant, a punishment/point-deduction API or a running Dream worker. The Remote does not invent these controls or measurements. See [`tau_remote/DOCS.md`](tau_remote/DOCS.md) for the backend contract and privacy details.
+The configured backend address `http://addon_trc_ai_next:8099` is an internal Home Assistant add-on network address. `addon_trc_ai_next` identifies the TRC-AI DEV container and `8099` is its internal listener port; it does not claim or use a host port and does not conflict with another add-on's port 8099. See [`tau_remote/DOCS.md`](tau_remote/DOCS.md) for the API contract and privacy details.
