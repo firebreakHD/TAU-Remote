@@ -1,5 +1,9 @@
 # Änderungsverlauf · TAU Remote
 
+## 0.1.19
+
+- Normale Touch-Klicks starten die erste Löschung auch dann, wenn eine mobile WebView kein verwertbares `pointerdown`-Ereignis liefert. Ein bereits ausgelöster Pointer-Klick wird nicht doppelt ausgeführt.
+
 ## 0.1.18
 
 - Ein Druck auf den grünen Knopf legt zehn klar als Testwissen markierte Einträge in TRC-AI an. Sie lassen sich mit Rot wieder einzeln löschen.

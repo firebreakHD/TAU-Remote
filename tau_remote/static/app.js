@@ -193,6 +193,15 @@ function bindHold(button,{delay,repeat,action}){
   button.addEventListener('pointerleave',event=>{if(event.pointerType==='mouse'&&event.buttons===0)stop('cancel')});
   button.addEventListener('click',event=>{
     event.preventDefault();if(skipClick){skipClick=false;return}
+    if(repeat&&event.detail>0){
+      // Some mobile webviews deliver click without a usable pointerdown.
+      // Treat that tap as the required immediate first press; never leave a
+      // synthetic hold running after the click has already been released.
+      begin(event);
+      stop('release');
+      skipClick=false;
+      return;
+    }
     if(event.detail===0){if(!confirm('Diese Aktion ausführen?'))return;try{void action(new AbortController().signal,()=>true)}catch(error){note(error.message,true)}return}
     note(repeat?'Beim ersten Druck startet die Löschung. Halten wiederholt sie alle 3 Sekunden.':'Aktion ausführen.');
   });
