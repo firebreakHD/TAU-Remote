@@ -38,6 +38,7 @@ jobs:
           assert addon['arch'] == ['amd64']
           assert addon['image'] == 'ghcr.io/firebreakhd/tau-remote-addon-{arch}'
           assert addon['ingress'] is True and addon['ingress_port'] == 8099
+          assert addon['watchdog'] == 'http://[HOST]:8099/healthz'
           assert (Path('tau_remote/app.py').is_file() and
                   Path('tau_remote/static/index.html').is_file())
           print(f"TAU Remote {addon['version']} repository metadata is valid")
