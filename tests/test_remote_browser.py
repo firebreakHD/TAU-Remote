@@ -35,6 +35,7 @@ async def run():
             entries = [{"id": "one", "title": "Eintrag Eins"}, {"id": "two", "title": "Eintrag Zwei"}]
             deletes = []
             delayed_get = False
+            presentations = []
 
             async def backend(route):
                 nonlocal delayed_get
@@ -42,6 +43,16 @@ async def run():
                 path = request.url.split("?", 1)[0]
                 if path.endswith("/events"):
                     await route.fulfill(json={"events": []})
+                elif path.endswith("/events/stream"):
+                    await route.fulfill(status=200, content_type="text/event-stream",
+                                        body='event: snapshot\ndata: {"visual_state":"standby","cursor":0}\n\n')
+                elif path.endswith("/presentation"):
+                    body = request.post_data_json
+                    presentations.append(body)
+                    state = body["state"]
+                    await route.fulfill(json={"started": True, "visual_state": state,
+                                              "intensity": 1 if state == "loss" else 0,
+                                              "reaction": "Simulierte Reaktion", "spoken_text": ""})
                 elif path.endswith("/knowledge") and request.method == "GET":
                     if delayed_get:
                         await asyncio.sleep(.8)
@@ -80,6 +91,7 @@ async def run():
             assert len(deletes) == 2, "second delete must occur at the three-second cadence"
             await page.mouse.up()
             assert await page.locator("#geometry").get_attribute("data-state") == "recover"
+            assert [item["state"] for item in presentations[:2]] == ["loss", "recovery"]
             await asyncio.sleep(3.2)
             assert len(deletes) == 2, "release must stop further deletion requests"
 

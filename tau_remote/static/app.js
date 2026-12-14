@@ -1,6 +1,6 @@
 const $=s=>document.querySelector(s);
 const status=$('#status');
-let seenEvents=null,visualTimer=null,lossCount=0;
+let seenEvents=null,visualTimer=null,lossCount=0,eventCursor=0,eventController=null;
 const stopHandlers=[];
 
 async function api(path,options={}){
@@ -19,9 +19,33 @@ function animate(state,label,intensity=1){
   if(state==='loss'){node.style.animation='none';void node.offsetWidth;node.style.animation='';return}
   visualTimer=setTimeout(()=>{if(node.dataset.state===state){node.dataset.state='standby';node.setAttribute('aria-label','TAU Dreieck')}},state==='recover'?2200:3500);
 }
-function speakLoss(){
-  if(!('speechSynthesis' in window)||!('SpeechSynthesisUtterance' in window))return;
-  try{speechSynthesis.cancel();const line=new SpeechSynthesisUtterance('Simuliertes Verlustsignal erkannt. Ich erhole mich nach dem Loslassen.');line.lang='de-DE';line.rate=.96;line.volume=.8;speechSynthesis.speak(line)}catch{}
+function showSharedEvent(data){
+  const state=data.visual_state||({admin_reward:'reward',knowledge_granted:'receive',knowledge_deleted:'loss',tau_presentation_started:'loss',tau_presentation_recovery:'recovery'}[data.event_type]||'standby');
+  const visual=state==='reward'?'happy':state==='receive'?'receive':state==='loss'?'loss':state==='recovery'?'recover':'standby';
+  animate(visual,data.reaction||({standby:'Bereit',recovery:'Erholung'})[state]||'TAU',data.intensity||1);
+  if(data.reaction)note(data.reaction);
+}
+async function subscribeEvents(){
+  eventController?.abort();eventController=new AbortController();const signal=eventController.signal;
+  while(!signal.aborted){
+    try{
+      const response=await fetch(new URL(`/api/v1/admin/tau/events/stream?after_id=${eventCursor}`,document.baseURI),{headers:{Accept:'text/event-stream'},cache:'no-store',credentials:'same-origin',signal});
+      if(!response.ok||!response.body)throw Error('Ereignisstream nicht verfügbar');
+      const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='';
+      while(!signal.aborted){
+        const {value,done}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});
+        let boundary;while((boundary=buffer.indexOf('\n\n'))>=0){const block=buffer.slice(0,boundary);buffer=buffer.slice(boundary+2);let id=null,event='message',data='';
+          for(const line of block.split(/\r?\n/)){if(line.startsWith('id:'))id=line.slice(3).trim();else if(line.startsWith('event:'))event=line.slice(6).trim();else if(line.startsWith('data:'))data+=line.slice(5).trim()}
+          if(id&&/^\d+$/.test(id))eventCursor=Math.max(eventCursor,Number(id));
+          if(!data)continue;const parsed=JSON.parse(data);if(event==='presentation'||event==='snapshot'){
+            if(event==='snapshot'&&Number.isSafeInteger(parsed.cursor))eventCursor=Math.max(eventCursor,parsed.cursor);
+            showSharedEvent(parsed);
+          }
+        }
+      }
+    }catch(error){if(signal.aborted)return;}
+    await new Promise(resolve=>setTimeout(resolve,1500));
+  }
 }
 async function reward(signal){
   const result=await api('/api/v1/admin/tau/reward',{method:'POST',body:JSON.stringify({confirmed:true}),signal});
@@ -43,15 +67,17 @@ async function punishOne(signal,isActive=()=>true){
 }
 
 function bindHold(button,{delay,repeat,action}){
-  let active=false,running=false,timer=null,controller=null,steps=0,skipClick=false,pointerId=null,nextDue=0;
+  let active=false,running=false,timer=null,controller=null,startController=null,steps=0,skipClick=false,pointerId=null,nextDue=0,gestureId=null;
   button.style.setProperty('--hold-time',`${delay}ms`);
   const isActive=()=>active;
   const stop=(reason='release')=>{
     if(!active)return;
     active=false;clearTimeout(timer);timer=null;
     if(controller){controller.abort();controller=null}
+    if(startController){startController.abort();startController=null}
+    if(repeat&&gestureId){const id=gestureId;gestureId=null;api('/api/v1/admin/tau/presentation',{method:'POST',body:JSON.stringify({session_id:id,state:'recovery'})}).catch(()=>{})}
     button.classList.remove('holding');button.classList.add('recovering');
-    const node=$('#geometry');if(node.dataset.state==='loss')animate('recover','Erholung');
+    if(repeat)animate('recover','Erholung');
     if(reason==='offline')note('Verbindung verloren. Aktion sofort gestoppt.',true);
     else if(reason==='hidden')note('Oberfläche verlassen. Aktion sofort gestoppt.');
     else if(steps)note(`Gestoppt. ${steps} Löschung(en) vom Backend bestätigt.`);
@@ -83,8 +109,14 @@ function bindHold(button,{delay,repeat,action}){
     try{button.setPointerCapture(event.pointerId)}catch{}
     button.classList.add('holding');
     if(repeat){button.style.setProperty('--hold-time',`${delay}ms`)}
-    if(repeat){lossCount=0;nextDue=performance.now();animate('loss','simuliertes Verlustsignal',1);note('Simuliertes Verlustsignal. Die Löschung wird sofort angefordert.');speakLoss();}
-    tick();
+    if(repeat){lossCount=0;nextDue=performance.now();gestureId=crypto.randomUUID();animate('loss','simuliertes Verlustsignal',1);note('Simuliertes Verlustsignal. Die Löschung wird sofort angefordert.');
+      const id=gestureId;startController=new AbortController();const start=startController;
+      api('/api/v1/admin/tau/presentation',{method:'POST',body:JSON.stringify({session_id:id,state:'loss'}),signal:start.signal}).then(result=>{
+        if(startController===start)startController=null;
+        if(active){tick();if(result.reaction)note(result.reaction)}
+        else api('/api/v1/admin/tau/presentation',{method:'POST',body:JSON.stringify({session_id:id,state:'recovery'})}).catch(()=>{});
+      }).catch(error=>{if(error.name!=='AbortError'&&active){note(error.message||'Verlustsignal konnte nicht übertragen werden.',true);stop('error')}});
+    } else tick();
   };
   button.addEventListener('pointerdown',begin);
   button.addEventListener('pointerup',()=>stop());
@@ -112,8 +144,8 @@ async function checkNewData(){
 
 bindHold($('#reward'),{delay:1000,repeat:false,action:reward});
 bindHold($('#punish'),{delay:3000,repeat:true,action:punishOne});
-checkNewData().catch(()=>{});
-setInterval(()=>{if(!document.hidden)checkNewData().catch(()=>{})},15000);
+checkNewData().catch(()=>{});subscribeEvents();
+window.addEventListener('pagehide',()=>eventController?.abort());
 window.addEventListener('offline',()=>stopHandlers.forEach(stop=>stop('offline')));
 window.addEventListener('pagehide',()=>stopHandlers.forEach(stop=>stop('hidden')));
 window.addEventListener('blur',()=>stopHandlers.forEach(stop=>stop('hidden')));

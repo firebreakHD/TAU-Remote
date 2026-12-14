@@ -76,6 +76,7 @@ def api_route(method: str, path: str, query: str) -> tuple[str, str]:
         "/api/v1/admin/tau/state",
         "/api/v1/admin/tau/knowledge",
         "/api/v1/admin/tau/events",
+        "/api/v1/admin/tau/events/stream",
         "/api/v1/intelligence/jobs",
         "/api/v1/system/status",
     }
@@ -95,11 +96,17 @@ def api_route(method: str, path: str, query: str) -> tuple[str, str]:
             if not limit_text.isdigit() or not 1 <= int(limit_text) <= 100:
                 raise RemoteError(400, "invalid_limit", "Das Ereignislimit muss zwischen 1 und 100 liegen.")
             return path, urlencode({"limit": limit_text})
+        if path.endswith("/events/stream"):
+            after_id = params.get("after_id", ["0"])[0]
+            if not after_id.isdigit() or int(after_id) > 2**63 - 1:
+                raise RemoteError(400, "invalid_cursor", "Der Ereigniscursor ist ungültig.")
+            return path, urlencode({"after_id": after_id})
         return path, ""
     if method == "POST" and path in {
         "/api/v1/admin/tau/reward",
         "/api/v1/admin/tau/knowledge",
         "/api/v1/admin/tau/knowledge/delete",
+        "/api/v1/admin/tau/presentation",
     }:
         return path, ""
     if method == "PUT" and path == "/api/v1/admin/tau/control":
@@ -166,6 +173,44 @@ class RemoteHandler(BaseHTTPRequestHandler):
         data = json.dumps({"error": {"code": error.code, "message": error.message}}, ensure_ascii=False).encode()
         self.send_bytes(error.status, data, "application/json; charset=utf-8")
 
+    def stream_events(self, api_path: str, api_query: str):
+        """Pass only the allow-listed TRC event stream through, without buffering it."""
+        base = validate_upstream(self.server.options.get("trc_ai_url", ""))
+        token = self.server.options.get("trc_ai_admin_token", "")
+        if not token:
+            raise RemoteError(503, "admin_token_missing", "Der administrative TRC-AI-Token fehlt in der Add-on-Konfiguration.")
+        url = base + api_path + ("?" + api_query if api_query else "")
+        request = Request(url, headers={"Authorization": "Bearer " + token,
+                                        "Accept": "text/event-stream", "Cache-Control": "no-cache"})
+        try:
+            upstream = NO_REDIRECT.open(request, timeout=25)
+        except HTTPError as exc:
+            data = exc.read(MAX_RESPONSE + 1)
+            if exc.headers.get_content_type() == "application/json" and len(data) <= MAX_RESPONSE:
+                self.send_bytes(exc.code, data, "application/json; charset=utf-8")
+                return
+            raise RemoteError(502, "upstream_stream_failed", "Der TAU-Ereignisstream ist nicht verfügbar.") from None
+        except (URLError, TimeoutError, OSError) as exc:
+            raise RemoteError(502, "upstream_unavailable", "TRC-AI ist unter der konfigurierten Adresse nicht erreichbar.") from exc
+        with upstream:
+            if upstream.headers.get_content_type() != "text/event-stream":
+                raise RemoteError(502, "upstream_invalid_stream", "TRC-AI hat keinen Ereignisstream geliefert.")
+            self.send_response(upstream.status)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache, no-transform")
+            self.send_header("X-Accel-Buffering", "no")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            try:
+                while True:
+                    line = upstream.readline(8192)
+                    if not line:
+                        break
+                    self.wfile.write(line)
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
+                return
+
     def local_path(self) -> tuple[str, str, str]:
         raw = urlsplit(self.path)
         path, base = ingress_relative_path(self)
@@ -191,6 +236,8 @@ class RemoteHandler(BaseHTTPRequestHandler):
                 file_name, media_type = assets[path]
                 return self.send_bytes(200, (STATIC / file_name).read_bytes(), media_type, "public, max-age=300")
             api_path, api_query = api_route("GET", path, query)
+            if api_path.endswith("/events/stream"):
+                return self.stream_events(api_path, api_query)
             status, data = upstream_request(self.server.options, "GET", api_path, api_query, None)
             self.send_bytes(status, data, "application/json; charset=utf-8")
         except RemoteError as error:

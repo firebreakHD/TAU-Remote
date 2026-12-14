@@ -6,7 +6,7 @@
 
 `trc_ai_admin_token` is the administrator token configured on that TRC-AI installation. It is read by the server from the Supervisor options file and is never placed in the HTML, JavaScript, or browser storage.
 
-The proxy allows only the TAU state, knowledge, events, jobs, system status and cancellation endpoints required by the interface. It does not proxy arbitrary URLs, follow upstream redirects, expose a host port, mount host paths, use the Supervisor API, or access Docker.
+The proxy allows only the TAU state, knowledge, events, jobs, system status, cancellation, and presentation endpoints required by the interface. It streams the allow-listed TRC presentation events without buffering and does not proxy arbitrary URLs, follow upstream redirects, expose a host port, mount host paths, use the Supervisor API, or access Docker.
 
 ## Data and privacy
 
@@ -14,7 +14,7 @@ TAU Remote stores no independent chat history, memory, or knowledge database. It
 
 A request already received and executing on TRC-AI cannot be rolled back by a browser disconnect. TAU Remote does not enqueue a delayed deletion: it sends each request only while the hold is active, and aborts any in-flight browser request on stop. If a network failure races an already received deletion, its result can be uncertain until checked in the TRC-AI event log.
 
-When browser speech synthesis is available, the initial press also speaks a short German description of the simulated loss state. No LLM request is made for visual or spoken feedback.
+The initial press, confirmed deletions, recovery, reward, and knowledge receipt can be sent to a configured TRC-AI `tau_voice_script` as its `message` variable. The HA script owns TTS selection and speaker targeting; no browser speech or LLM call is used for these reactions. Without a configured script, live visual and text updates still work on Remote and the TRC TAU page.
 
 The default backend address `http://addon_trc_ai_next:8099` is Supervisor's internal add-on DNS alias plus TRC-AI DEV's internal listener port. It is not a host port. Another add-on such as Nextcloud can use host or container port 8099 in its own network namespace without conflicting with this connection. For TRC-AI Stable, the default alias is `http://addon_trc_ai:8099`.
 

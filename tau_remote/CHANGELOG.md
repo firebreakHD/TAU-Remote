@@ -1,5 +1,12 @@
 # Änderungsverlauf · TAU Remote
 
+## 0.1.8
+
+- Remote und TRC-TAU-Ansicht beziehen Live-Zustand und Reaktionstext aus demselben authentifizierten TRC-Ereignisstream; die PC-Ansicht reagiert damit direkt auf Handyaktionen.
+- Der erste Druck startet im Backend eine Verlustreaktion und das optionale HA-Sprachskript; Loslassen sendet eine sitzungsgebundene Erholung. Veraltete Loslassereignisse beenden keine neue Geste.
+- Wissensverlust zeigt vorübergehende Lücken in Dreiecks- und Ringstruktur; beim Loslassen setzt sich die Form sichtbar wieder zusammen.
+- TTS läuft nicht mehr über Browser-Sprachausgabe, damit Telefon und PC nicht doppelt sprechen. Ein selbst konfiguriertes HA-Skript erhält die Reaktion als `message`.
+
 ## 0.1.7
 
 - Der erste Druck auf **Bestrafen** löst die erste Löschanfrage sofort aus; bestätigte weitere Löschungen folgen frühestens drei Sekunden später.
