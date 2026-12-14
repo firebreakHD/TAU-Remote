@@ -1,5 +1,10 @@
 # Änderungsverlauf · TAU Remote
 
+## 0.1.18
+
+- Ein Druck auf den grünen Knopf legt zehn klar als Testwissen markierte Einträge in TRC-AI an. Sie lassen sich mit Rot wieder einzeln löschen.
+- Der rote Haltefortschritt zeichnet jetzt die Buttonkontur nach: Start unten links, hoch zur Oberkante und rechts hinunter. Die Kontur setzt nach bestätigten Löschungen jeweils neu an.
+
 ## 0.1.17
 
 - JavaScript und Stylesheet verwenden beide den neuen Versionspfad; die PWA erhält außerdem eine neue Cache-Kennung und lädt die aktuelle Bedienlogik.

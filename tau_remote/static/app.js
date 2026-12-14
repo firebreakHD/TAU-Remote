@@ -70,10 +70,24 @@ async function subscribeEvents(){
   }
 }
 async function reward(signal){
-  animate('happy','Belohnung');note('Belohnung wird registriert …');
+  animate('happy','Belohnung');note('Belohnung und 10 Testwissen-Einträge werden angelegt …');
   const result=await api('/api/v1/admin/tau/reward',{method:'POST',body:JSON.stringify({confirmed:true}),signal});
   if(!result.recorded)throw Error('TRC-AI hat die Belohnung nicht bestätigt.');
-  animate('happy','Belohnung');note('Belohnung registriert. Simulierte positive Reaktion.');
+  const samples=[
+    ['Astronomie','Der Mond umkreist die Erde und zeigt uns je nach Stellung unterschiedliche Phasen.'],
+    ['Natur','Bienen verständigen sich über Richtung und Entfernung ergiebiger Blüten durch Bewegungsmuster.'],
+    ['Geschichte','Die erste gedruckte Gutenberg-Bibel entstand in Mainz um die Mitte des 15. Jahrhunderts.'],
+    ['Musik','Ein Orchester stimmt sich üblicherweise an einem Kammerton ab, häufig dem eingestrichenen A.'],
+    ['Kunst','Komplementärfarben liegen im Farbkreis einander gegenüber und bilden einen starken Kontrast.'],
+    ['Wissenschaft','Wasser hat bei normalem Luftdruck seine größte Dichte bei ungefähr vier Grad Celsius.'],
+    ['Film','Ein Storyboard ordnet wichtige Einstellungen eines Films als gezeichnete Bildfolge.'],
+    ['Geografie','Der Äquator teilt die Erde in eine nördliche und eine südliche Hemisphäre.'],
+    ['Technik','Ein Transistor kann elektrische Signale schalten oder verstärken.'],
+    ['Literatur','Ein Haiku ist eine kurze japanische Gedichtform, die häufig Natur und Jahreszeiten aufgreift.']
+  ];
+  const granted=await Promise.all(samples.map(([category,content],index)=>api('/api/v1/admin/tau/knowledge',{method:'POST',body:JSON.stringify({category:'testwissen',title:`TAU-Testwissen ${String(index+1).padStart(2,'0')} · ${category}`,content:`${content} Testeintrag, über die TAU-Remote zum Prüfen der Löschfunktion angelegt.`}),signal})));
+  if(granted.some(item=>!item.granted))throw Error('TRC-AI hat nicht alle Testwissen-Einträge bestätigt.');
+  animate('happy','Belohnung');note('Belohnung registriert. 10 klar markierte Testwissen-Einträge hinzugefügt.');
 }
 async function punishOne(signal,isActive=()=>true){
   const data=await api('/api/v1/admin/tau/knowledge?query=',{signal});
@@ -96,11 +110,12 @@ async function punishOne(signal,isActive=()=>true){
 
 function bindHold(button,{delay,repeat,action}){
   let active=false,running=false,timer=null,recoveryTimer=null,controller=null,startController=null,steps=0,skipClick=false,pointerId=null,gestureId=null,firstPending=false;
-  const progress=button.querySelector('i');
+  const progress=button.querySelector('.hold-progress-path');
+  const progressLength=progress?.getTotalLength?.()||272;
   const resetProgress=duration=>{
     button.style.setProperty('--hold-time',`${duration}ms`);
     button.classList.remove('holding');
-    if(progress){progress.style.transition='none';progress.style.transform='scaleX(0)';void progress.offsetWidth;progress.style.transition='';}
+    if(progress){progress.style.transition='none';progress.style.strokeDasharray=String(progressLength);progress.style.strokeDashoffset=String(progressLength);void progress.getBoundingClientRect();progress.style.transition=`stroke-dashoffset ${duration}ms linear`;}
   };
   const nextDelay=()=>lossCount>=5?1500:lossCount>=3?2000:delay;
   const finishRecovery=()=>{
